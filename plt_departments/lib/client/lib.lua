@@ -386,6 +386,41 @@ function PLTLibClient.HandleInteract(locData)
             if not (deptData and deptData.links and deptData.nodes) then return end
 
             local deptId   = GetDepartmentForNode(nodeId, deptData)
+            -- Per-job boss menu tick (set in the manager): if this
+            -- boss menu node was assigned to specific job(s), only
+            -- players of those jobs may open it, and the menu that
+            -- opens is their own department's boss menu.
+            local bossNodeForJobs = PLTClientNodes.GetNodeById(nodeId, deptData)
+            if bossNodeForJobs and bossNodeForJobs.bossJobs and #bossNodeForJobs.bossJobs > 0 then
+                local function normBossJobKey(v)
+                    v = tostring(v or ''):lower()
+                    local aliases = { bcso = 'offsheriff', sheriff = 'offsheriff', lspd = 'police',
+                        ems = 'ambulance', medical = 'ambulance', hospital = 'ambulance' }
+                    return aliases[v] or v
+                end
+
+                local myDeptId   = LocalPlayerJob and LocalPlayerJob.dept or nil
+                local myDeptNode = myDeptId and PLTClientNodes.GetNodeById(myDeptId, deptData) or nil
+                local myJobKey   = normBossJobKey(myDeptNode and (myDeptNode.frameworkJob or myDeptNode.id) or myDeptId or '')
+
+                local allowedDeptId = nil
+                if myJobKey ~= '' then
+                    for _, j in ipairs(bossNodeForJobs.bossJobs) do
+                        if normBossJobKey(j) == myJobKey then
+                            allowedDeptId = (myDeptNode and myDeptNode.id) or myDeptId
+                            break
+                        end
+                    end
+                end
+
+                if not allowedDeptId then
+                    Framework.Notify(T("no_boss_perms"), "error")
+                    return
+                end
+
+                deptId = allowedDeptId
+            end
+
             local rankNode = nil
             if deptId then
                 local deptIdStr = tostring(deptId)
@@ -426,7 +461,7 @@ function PLTLibClient.HandleInteract(locData)
 
             PLTLibClient.OpenBossMenuUI(
                 deptData,
-                job,
+                deptId,
                 nodeId,
                 serverData.departmentCatalog,
                 serverData.finances,

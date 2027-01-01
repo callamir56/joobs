@@ -946,7 +946,8 @@ function createNodeElement(node) {
         extraInfo = `<div class="node-info">${window.T('perms_configured')}</div>`;
     } else if (node.type === 'boss_menu') {
         const hasCoords = !!node.coords;
-        extraInfo = `<div class="node-info">${hasCoords ? window.T('location_set') : window.T('no_location')}</div>`;
+        const tickedJobs = (Array.isArray(node.bossJobs) && node.bossJobs.length > 0) ? ` | ${node.bossJobs.join(', ').toUpperCase()}` : '';
+        extraInfo = `<div class="node-info">${hasCoords ? window.T('location_set') : window.T('no_location')}${tickedJobs}</div>`;
     } else if (node.type === 'doctor_ped') {
         const hasCoords = !!node.coords;
         extraInfo = `<div class="node-info">${hasCoords ? window.T('location_set') : window.T('no_location')}</div>`;
@@ -1771,6 +1772,42 @@ function renderInspector() {
             });
         }
         inspectorContent.appendChild(pedClone);
+
+        // Boss Menu For Job: tick which job(s) this boss menu belongs
+        // to (e.g. tick Ambulance -> this is the ambulance boss menu).
+        const bossJobsWrap = document.createElement('div');
+        bossJobsWrap.style.cssText = "margin-top: 15px;";
+        const currentBossJobs = Array.isArray(selectedNode.bossJobs)
+            ? selectedNode.bossJobs.map(j => String(j).toLowerCase())
+            : [];
+        const bossJobOptions = getBossJobOptions();
+        if (bossJobOptions.length > 0) {
+            const jobsLabel = document.createElement('label');
+            jobsLabel.style.cssText = "font-size: 10px; color: var(--text-dim); text-transform: uppercase; display: block; margin-bottom: 10px;";
+            jobsLabel.setAttribute('data-translate', 'boss_menu_for_job');
+            jobsLabel.innerText = window.T('boss_menu_for_job');
+            bossJobsWrap.appendChild(jobsLabel);
+
+            bossJobOptions.forEach(opt => {
+                const active = currentBossJobs.includes(opt.key);
+                const item = document.createElement('div');
+                item.className = `flag-item ${active ? 'active' : ''}`;
+                item.style.cssText = "background: rgba(255,255,255,0.02); padding: 10px; border-radius: 6px; justify-content: space-between; margin-bottom: 6px;";
+                item.innerHTML = `
+                    <div class="flag-label" style="font-weight: bold; color: #fff;">${opt.label}</div>
+                    <div class="checkbox-custom">${active ? 'X' : ''}</div>
+                `;
+                item.onclick = () => toggleBossMenuJob(opt.key);
+                bossJobsWrap.appendChild(item);
+            });
+
+            const jobsHint = document.createElement('div');
+            jobsHint.style.cssText = "font-size: 10px; color: var(--text-dim); margin-top: 6px;";
+            jobsHint.setAttribute('data-translate', 'boss_menu_for_job_hint');
+            jobsHint.innerText = window.T('boss_menu_for_job_hint');
+            bossJobsWrap.appendChild(jobsHint);
+        }
+        inspectorContent.appendChild(bossJobsWrap);
     }
 
     if (selectedNode.type === 'doctor_ped') {
@@ -2190,6 +2227,35 @@ window.updateNodePedType = function(type) {
         saveData();
     }
 }
+
+// Jobs that can be ticked on a boss menu node (from the department
+// nodes on the canvas, plus the standard jobs as fallback).
+function getBossJobOptions() {
+    const opts = new Map();
+    (Array.isArray(nodes) ? nodes : []).forEach(n => {
+        if (n.type !== 'department') return;
+        const rawKey = String(n.frameworkJob || n.id || '').trim().toLowerCase();
+        if (!rawKey) return;
+        const key = rawKey === 'bcso' ? 'offsheriff' : (rawKey === 'lspd' ? 'police' : rawKey);
+        if (!opts.has(key)) opts.set(key, n.label || key);
+    });
+    [['police', 'Police (LSPD)'], ['offpolice', 'Off Duty Police'], ['offsheriff', 'Sheriff (BCSO)'], ['ambulance', 'Ambulance / EMS']].forEach(([k, label]) => {
+        if (!opts.has(k)) opts.set(k, label);
+    });
+    return Array.from(opts.entries()).map(([key, label]) => ({ key, label }));
+}
+
+window.toggleBossMenuJob = function(jobKey) {
+    if (!selectedNode || selectedNode.type !== 'boss_menu') return;
+    if (!Array.isArray(selectedNode.bossJobs)) selectedNode.bossJobs = [];
+    const key = String(jobKey || '').toLowerCase();
+    const idx = selectedNode.bossJobs.findIndex(j => String(j).toLowerCase() === key);
+    if (idx >= 0) selectedNode.bossJobs.splice(idx, 1);
+    else selectedNode.bossJobs.push(key);
+    renderInspector();
+    renderCanvas();
+    saveData();
+};
 
 window.updateNode = function(key, value) {
     if (selectedNode) {

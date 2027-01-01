@@ -1288,6 +1288,8 @@ Config.Translations = {
         ["doctor_ped"] = "Doctor",
         ["doctor_ped_location"] = "Doctor Ped Location",
         ["sync_ranks_from_job"] = "SYNC RANKS FROM JOB",
+        ["boss_menu_for_job"] = "BOSS MENU FOR JOB",
+        ["boss_menu_for_job_hint"] = "Tick the job(s) this boss menu belongs to. No ticks = linked department.",
         ["hex_stretcher"] = "STRETCHER",
         ["hex_wheelchair"] = "WHEELCHAIR",
         ["hex_ems_cone"] = "CONE",
