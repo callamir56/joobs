@@ -183,6 +183,27 @@ Config.Medical = {
     UseExternalReviveEvent = "",
 }
 
+-- Death / unconscious system.
+-- First death  -> unconscious on the ground for UnconsciousSeconds.
+-- While unconscious the player can press G to request a medic
+-- (medics see the request in their F6 menu with Accept/Decline
+-- buttons and a blip at the player's location).
+-- Timer expiry OR dying again while unconscious -> "finished":
+-- no medic request and no revive possible any more. After
+-- RespawnDelaySeconds the player presses G to respawn in front
+-- of the hospital and the whole inventory is wiped.
+Config.Death = {
+    enabled = true,
+    UnconsciousSeconds = 600,   -- 10 minutes unconscious
+    RespawnDelaySeconds = 300,  -- 5 more minutes before respawn
+    -- Respawn point: in front of Pillbox Hill Medical Center.
+    HospitalSpawn = { x = -449.3, y = -341.1, z = 34.6, h = 269.0 },
+    -- Doctor ped treatment price (bank money).
+    DoctorPrice = 500,
+    -- Max distance (metres) to the doctor ped node, server checked.
+    DoctorDistance = 3.5,
+}
+
 -- Server Jobs manager (the JOBS tab inside /managedepts).
 -- ESX jobs are read/written in the `jobs` / `job_grades` tables.
 Config.ServerJobs = {
@@ -1262,6 +1283,16 @@ Config.Translations = {
 
         -- Server Jobs manager (/managedepts JOBS tab)
         ["jobs_tab"] = "JOBS",
+
+        ["node_doctor_ped"] = "Doctor Ped",
+        ["doctor_ped"] = "Doctor",
+        ["doctor_ped_location"] = "Doctor Ped Location",
+        ["hex_stretcher"] = "STRETCHER",
+        ["hex_wheelchair"] = "WHEELCHAIR",
+        ["hex_ems_cone"] = "CONE",
+        ["hex_ems_barrier"] = "BARRIER",
+        ["doctor_treatment"] = "Full Treatment",
+        ["medic_requests"] = "MEDIC REQUESTS",
     }
 }
 

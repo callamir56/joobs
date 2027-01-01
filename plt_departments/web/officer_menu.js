@@ -89,7 +89,9 @@ window.addEventListener('message', function(event) {
             if (data.myCitizenId) window.myCitizenId = data.myCitizenId;
             window.officerDeptKind = data.deptKind || 'law';
             window.officerMenuTabs = normalizeOfficerTabs(data.tabs);
+            window.medicRequests = data.medicRequests || [];
             applyOfficerTabVisibility();
+            window.renderMedicRequests();
 
             // Reset to first enabled tab
             openFirstEnabledOfficerTab();
@@ -100,6 +102,9 @@ window.addEventListener('message', function(event) {
             container.classList.remove('visible');
             container.style.setProperty('display', 'none', 'important');
         }
+    } else if (data.action === 'medicRequestsUpdate') {
+        window.medicRequests = data.requests || [];
+        window.renderMedicRequests();
     } else if (data.action === 'syncRadioChannels') {
         window.syncedRadioChannels = data.channels || {};
         const activeTab = document.querySelector('.officer-menu-tabs .tab.active');
@@ -510,6 +515,39 @@ window.renderOfficerPosesGrid = function() {
     });
 };
 
+
+window.medicRequests = window.medicRequests || [];
+
+window.renderMedicRequests = function() {
+    const bar = document.getElementById('medic-requests-bar');
+    const list = document.getElementById('medic-requests-list');
+    if (!bar || !list) return;
+
+    if (window.officerDeptKind !== 'medical' || !window.medicRequests || window.medicRequests.length === 0) {
+        bar.classList.add('hidden');
+        list.innerHTML = '';
+        return;
+    }
+
+    bar.classList.remove('hidden');
+    list.innerHTML = window.medicRequests.map(function(r) {
+        const safeName = (r.name || 'Patient').toString().replace(/[<>"'&]/g, '');
+        const btns = r.status === 'accepted'
+            ? '<span class="medic-req-accepted">ACCEPTED</span>'
+            : '<button class="medic-req-btn accept" onclick="window.respondMedicRequest(' + r.requesterId + ', true)">ACCEPT</button>' +
+              '<button class="medic-req-btn decline" onclick="window.respondMedicRequest(' + r.requesterId + ', false)">DECLINE</button>';
+        return '<div class="medic-req-item"><span class="medic-req-name"><i class="fas fa-kit-medical"></i>' + safeName + '</span>' + btns + '</div>';
+    }).join('');
+};
+
+window.respondMedicRequest = function(requesterId, accept) {
+    fetch(`https://${GetParentResourceName()}/medicRequestRespond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requesterId: requesterId, accept: accept })
+    });
+};
+
 window.updateHexGrid = function(category) {
     const grid = document.querySelector('.hex-grid');
     if (!grid) return;
@@ -532,6 +570,18 @@ window.updateHexGrid = function(category) {
             { icon: 'bandage', labelKey: 'hex_medic_heal_small', action: 'medic_heal_small' },
             { icon: 'stethoscope', labelKey: 'hex_medic_check', action: 'medic_check' },
             { icon: 'person-walking-arrow-right', labelKey: 'hex_medic_carry', action: 'medic_carry' }
+        ];
+    }
+
+    if (category === 'objects' && window.officerDeptKind === 'medical') {
+        // EMS / ambulance objects instead of police objects.
+        contents.objects = [
+            { icon: 'bed', labelKey: 'hex_stretcher', action: 'spawn_stretcher' },
+            { icon: 'wheelchair', labelKey: 'hex_wheelchair', action: 'spawn_wheelchair' },
+            { icon: 'cone', labelKey: 'hex_ems_cone', action: 'spawn_cone' },
+            { icon: 'barrier', labelKey: 'hex_ems_barrier', action: 'spawn_barrier' },
+            { icon: 'trash', labelKey: 'hex_remove', action: 'remove_object' },
+            { icon: 'broom', labelKey: 'hex_clear_all', action: 'clear_objects' }
         ];
     }
 

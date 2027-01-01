@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="boss_menu.css">
     <link rel="stylesheet" href="vintage_boss_menu.css">
     <link rel="stylesheet" href="officer_menu.css">
+    <link rel="stylesheet" href="death_system.css">
     <link rel="stylesheet" href="dispatch.css">
     <link rel="stylesheet" href="poses.css">
     <link rel="stylesheet" href="radar_setup.css">
@@ -81,6 +82,7 @@
                                     <div class="node-item" data-type="location"><i class="fas fa-map-marker-alt"></i> <span data-translate="node_location">Location Node</span></div>
                                     <div class="node-item" data-type="wardrobe"><i class="fas fa-tshirt"></i> <span data-translate="node_wardrobe">Wardrobe Node</span></div>
                                     <div class="node-item" data-type="boss_menu"><i class="fas fa-briefcase"></i> <span data-translate="node_boss_menu">Boss Menu</span></div>
+                                    <div class="node-item" data-type="doctor_ped"><i class="fas fa-user-doctor"></i> <span data-translate="node_doctor_ped">Doctor Ped</span></div>
                                     <div class="node-item" data-type="vehicle"><i class="fas fa-car-side"></i> <span data-translate="node_vehicle">Vehicle Node</span></div>
                                     <div class="node-item" data-type="helipad"><i class="fas fa-helicopter"></i> <span data-translate="node_helipad">Helipad Node</span></div>
                                     <div class="node-item" data-type="armory"><i class="fas fa-gun"></i> <span data-translate="node_armory">Armory Node</span></div>
@@ -723,6 +725,11 @@
                     <div class="tab" data-cat="vehicles" title="Vehicles"><i class="fas fa-car"></i></div>
                     <div class="tab" data-cat="poses" title="Poses"><i class="fas fa-person-running"></i></div>
                 </div>
+            </div>
+
+            <div id="medic-requests-bar" class="hidden">
+                <div class="medic-requests-title"><i class="fas fa-kit-medical"></i> <span data-translate="medic_requests">MEDIC REQUESTS</span></div>
+                <div id="medic-requests-list"></div>
             </div>
 
             <div class="hexagon-container" id="hexagon-view">
@@ -1489,6 +1496,7 @@
     <script src="vintage_boss_menu.js"></script>
     <script src="boss_menu.js"></script>
     <script src="officer_menu.js"></script>
+    <script src="death_system.js"></script>
     <script src="dispatch.js"></script>
     <script src="poses.js"></script>
     <script src="k9_menu.js"></script>
@@ -1501,5 +1509,12 @@
     <button id="fire-member-btn" style="display:none;"></button>
     <input type="text" id="player-search" style="display:none;">
     <input type="text" id="poses-search" style="display:none;">
+<!-- DEATH / UNCONSCIOUS OVERLAY -->
+<div id="death-overlay" class="hidden">
+    <div id="death-title">You are unconscious</div>
+    <div id="death-timer"></div>
+    <div id="death-hint"></div>
+</div>
+
 </body>
 </html>

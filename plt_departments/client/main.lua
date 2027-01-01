@@ -529,6 +529,11 @@ function RegisterTargetZone(nodeId, locType, coords, label, jobName, entityOverr
 
     local canInteract = MakeCanInteractCheck(locType, jobName)
 
+    if locType == "doctor_ped" then
+        -- The doctor ped treats everyone (civilians included).
+        canInteract = function() return true end
+    end
+
     local baseOption = {
         type        = "client",
         event       = "plt_departments:c1",
@@ -564,6 +569,18 @@ function RegisterTargetZone(nodeId, locType, coords, label, jobName, entityOverr
             type = "client", event = "plt_departments:client:RemoveK9",
             icon = "fas fa-times", label = T("remove_k9"),
             canInteract = canInteract,
+        })
+    elseif locType == "doctor_ped" then
+        local price = (Config.Death and tonumber(Config.Death.DoctorPrice)) or 500
+        table.insert(options, {
+            type = "client", event = "plt_departments:client:DoctorTreatment",
+            icon = "fas fa-user-doctor", label = T("doctor_treatment") .. " ($" .. price .. ")",
+            nodeId = nodeId, canInteract = canInteract,
+        })
+        table.insert(options, {
+            type = "client", event = "plt_departments:client:DoctorCheck",
+            icon = "fas fa-stethoscope", label = "Health Check",
+            nodeId = nodeId, canInteract = canInteract,
         })
     else
         table.insert(options, baseOption)
@@ -951,6 +968,19 @@ function RefreshBlipsAndZones(data)
                 else
                     RegisterTargetZone(node.id, "evidence", coords, node.label or "Evidence Locker", dept)
                 end
+            end
+        end
+
+        if node.type == "doctor_ped" and node.coords then
+            local dept = GetDepartmentForNode(node.id, data)
+            local pedModel = node.pedType == "sheriff" and -1320879687
+                or node.pedType == "fib"     and -306416314
+                or node.pedType == "police"  and 1581098148
+                or joaat("s_m_m_doctor_01")
+            if (node.interactionType or "ped") == "ped" then
+                SpawnInteractionPed(node.id, "doctor_ped", node.coords, node.label or "Doctor", dept, pedModel)
+            else
+                RegisterTargetZone(node.id, "doctor_ped", node.coords, node.label or "Doctor", dept)
             end
         end
 

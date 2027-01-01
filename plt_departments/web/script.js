@@ -927,6 +927,7 @@ function createNodeElement(node) {
     else if (node.type === 'location') icon = 'map-marker-alt';
     else if (node.type === 'wardrobe') icon = 'tshirt';
     else if (node.type === 'boss_menu') icon = 'briefcase';
+    else if (node.type === 'doctor_ped') icon = 'user-doctor';
     else if (node.type === 'vehicle') icon = 'car-side';
     else if (node.type === 'helipad') icon = 'helicopter';
     else if (node.type === 'armory') icon = 'gun';
@@ -944,6 +945,9 @@ function createNodeElement(node) {
     } else if (node.type === 'permission') {
         extraInfo = `<div class="node-info">${window.T('perms_configured')}</div>`;
     } else if (node.type === 'boss_menu') {
+        const hasCoords = !!node.coords;
+        extraInfo = `<div class="node-info">${hasCoords ? window.T('location_set') : window.T('no_location')}</div>`;
+    } else if (node.type === 'doctor_ped') {
         const hasCoords = !!node.coords;
         extraInfo = `<div class="node-info">${hasCoords ? window.T('location_set') : window.T('no_location')}</div>`;
     } else if (node.type === 'location') {
@@ -980,7 +984,7 @@ function createNodeElement(node) {
             <div class="node-label">${node.label}</div>
             ${extraInfo}
         </div>
-        ${(node.type !== 'permission' && node.type !== 'vehicle' && node.type !== 'helipad' && node.type !== 'door' && node.type !== 'armory' && node.type !== 'boss_menu' && node.type !== 'k9') ? '<div class="port port-out" data-id="'+node.id+'"></div>' : ''}
+        ${(node.type !== 'permission' && node.type !== 'vehicle' && node.type !== 'helipad' && node.type !== 'door' && node.type !== 'armory' && node.type !== 'boss_menu' && node.type !== 'doctor_ped' && node.type !== 'k9') ? '<div class="port port-out" data-id="'+node.id+'"></div>' : ''}
         ${node.type !== 'department' ? '<div class="port port-in" data-id="'+node.id+'"></div>' : ''}
     `;
 
@@ -1721,6 +1725,42 @@ function renderInspector() {
         inspectorContent.appendChild(pedClone);
     }
 
+    if (selectedNode.type === 'doctor_ped') {
+        const pedClone = cloneTemplate('tpl-ped-interaction-node');
+        const interactionType = selectedNode.interactionType || 'ped';
+        const currentPed = selectedNode.pedType || 'doctor';
+
+        const label = pedClone.querySelector('.loc-label');
+        label.setAttribute('data-translate', 'doctor_ped_location');
+        label.innerText = window.T('doctor_ped_location');
+        if (interactionType === 'ped') {
+            label.innerHTML += ` <span style="color:var(--accent); font-size:9px;">(${window.T('ped').toUpperCase()})</span>`;
+        }
+
+        const coordStr = selectedNode.coords ? `${selectedNode.coords.x.toFixed(1)}, ${selectedNode.coords.y.toFixed(1)}, ${selectedNode.coords.z.toFixed(1)}${selectedNode.coords.h ? ` | H: ${selectedNode.coords.h.toFixed(1)}` : ''}` : window.T('no_location');
+        pedClone.querySelector('input').value = coordStr;
+
+        pedClone.querySelector('.btn-zone').onclick = () => pickLocation();
+        const btnPed = pedClone.querySelector('.btn-ped');
+        btnPed.className = `pick-btn-small btn-ped ${interactionType === 'ped' ? 'active' : ''}`;
+        btnPed.onclick = () => pickLocation(null, null, 'ped');
+
+        if (interactionType === 'ped') {
+            const pedSelector = pedClone.querySelector('.ped-type-selector');
+            pedSelector.classList.remove('hidden');
+            const pedBtns = pedSelector.querySelector('.ped-btns');
+            ['doctor', 'police', 'sheriff', 'fib'].forEach(type => {
+                const btn = document.createElement('div');
+                btn.className = `ped-type-btn ${currentPed === type ? 'active' : ''}`;
+                btn.style.cssText = `flex: 1; text-align: center; font-size: 9px; padding: 4px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; cursor: pointer; color: ${currentPed === type ? 'var(--accent)' : 'var(--text-dim)'}; ${currentPed === type ? 'border-color: var(--accent); background: var(--accent-dim);' : ''}`;
+                btn.innerText = type.toUpperCase();
+                btn.onclick = () => updateNodePedType(type);
+                pedBtns.appendChild(btn);
+            });
+        }
+        inspectorContent.appendChild(pedClone);
+    }
+
     if (selectedNode.type === 'vehicle' || selectedNode.type === 'helipad') {
         const vehClone = cloneTemplate('tpl-vehicle-node');
 
@@ -2231,6 +2271,7 @@ window.pickLocation = function(overrideLocType, pointIndex, interactionType) {
         evidence: 'evidence',
         armory: 'armory',
         boss_menu: 'boss_menu',
+        doctor_ped: 'doctor_ped',
         k9: 'bed',
         camera: 'camera'
     };
@@ -2536,7 +2577,7 @@ document.addEventListener('click', (e) => {
             id: (finalId === 'police' || finalId === 'bcso' || finalId === 'sasp' || finalId === 'ambulance') ? finalId : finalId + '_' + Date.now(),
             type: type,
             frameworkJob: type === 'department' ? 'police' : ((finalId === 'police' || finalId === 'bcso' || finalId === 'sasp' || finalId === 'ambulance') ? finalId : undefined),
-            label: deptLabel || (type === 'rank' ? 'New Rank' : (type === 'boss_menu' ? 'Boss Menu' : 'New ' + type)),
+            label: deptLabel || (type === 'rank' ? 'New Rank' : (type === 'boss_menu' ? 'Boss Menu' : (type === 'doctor_ped' ? 'Doctor' : 'New ' + type))),
             x: centerX,
             y: centerY,
             level: type === 'rank' ? 0 : undefined,
@@ -2544,7 +2585,7 @@ document.addEventListener('click', (e) => {
             permType: type === 'permission' ? 'duty' : undefined,
             locType: (type === 'location') ? 'garage' : ((type === 'vehicle' || type === 'helipad') ? 'spawn' : (type === 'k9' ? 'bed' : (type === 'camera' ? 'camera' : undefined))),
             coordsList: (type === 'location' || type === 'vehicle' || type === 'helipad') ? {} : undefined,
-            coords: (type === 'armory' || type === 'boss_menu' || type === 'wardrobe' || type === 'k9' || type === 'camera') ? null : undefined,
+            coords: (type === 'armory' || type === 'boss_menu' || type === 'doctor_ped' || type === 'wardrobe' || type === 'k9' || type === 'camera') ? null : undefined,
             spawnCoords: type === 'k9' ? null : undefined,
             weapons: type === 'armory' ? [
                 { label: 'Combat Pistol', model: 'weapon_combatpistol', minGrade: 0 },

@@ -456,6 +456,9 @@ end
 local function bindJobAsDepartment(jobName, jobLabel, grades)
     local existingDeptId = deptIdForJob(jobName)
     if existingDeptId then
+        if PLTLibServer and PLTLibServer.EnsureDepartmentRanks then
+            PLTLibServer.EnsureDepartmentRanks(existingDeptId)
+        end
         return existingDeptId, false
     end
 
@@ -510,6 +513,10 @@ local function bindJobAsDepartment(jobName, jobLabel, grades)
     table.insert(DepartmentData.links, { from = deptId, to = rankId })
 
     if SaveDepartments then SaveDepartments() end
+
+    if PLTLibServer and PLTLibServer.EnsureDepartmentRanks then
+        PLTLibServer.EnsureDepartmentRanks(deptId)
+    end
 
     -- Players already online with this job become members right away.
     syncOnlinePlayersWithJob(jobName)

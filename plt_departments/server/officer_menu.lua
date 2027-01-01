@@ -248,6 +248,11 @@ AddEventHandler("plt_departments:server:MedicRevive", function(targetId)
     local targetServerId = ValidateMedicAction(officerId, targetId, medCfg.ReviveDistance or 3.5)
     if not targetServerId then return end
 
+    if PLTDeath_IsFinished and PLTDeath_IsFinished(targetServerId) then
+        Framework.Notify(officerId, "The patient has died. It is too late to revive.", "error")
+        return
+    end
+
     if not IsTargetDead(targetServerId) then
         Framework.Notify(officerId, T("patient_not_dead"), "error")
         return
@@ -260,6 +265,8 @@ AddEventHandler("plt_departments:server:MedicRevive", function(targetId)
         TriggerClientEvent("plt_departments:client:MedicReviveMe", targetServerId, officerId)
     end
     TriggerClientEvent("plt_departments:client:MedicAnim", officerId)
+
+    if PLTDeath_OnRevived then PLTDeath_OnRevived(targetServerId) end
 
     local targetPlayer = Framework.GetPlayer(targetServerId)
     local targetName = (targetPlayer and targetPlayer.name) or "Patient"

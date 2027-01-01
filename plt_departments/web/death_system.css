@@ -1,0 +1,132 @@
+/* Death / unconscious overlay - small bar at the bottom of the screen */
+#death-overlay {
+    position: fixed;
+    left: 50%;
+    bottom: 46px;
+    transform: translateX(-50%);
+    z-index: 9998;
+    min-width: 320px;
+    max-width: 90vw;
+    padding: 12px 26px 13px;
+    text-align: center;
+    background: rgba(10, 10, 14, 0.78);
+    border: 1px solid rgba(255, 80, 80, 0.45);
+    border-radius: 10px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+    user-select: none;
+}
+
+#death-overlay.hidden {
+    display: none !important;
+}
+
+#death-overlay #death-title {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #ff5a5a;
+}
+
+#death-overlay #death-timer {
+    margin-top: 2px;
+    font-size: 22px;
+    font-weight: 800;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+
+#death-overlay #death-hint {
+    margin-top: 3px;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.82);
+}
+
+/* Medic requests bar inside the F6 (officer) menu - EMS only */
+#medic-requests-bar {
+    margin: 0 18px 10px;
+    padding: 10px 12px;
+    background: rgba(220, 38, 38, 0.10);
+    border: 1px solid rgba(220, 38, 38, 0.45);
+    border-radius: 10px;
+}
+
+#medic-requests-bar.hidden {
+    display: none !important;
+}
+
+#medic-requests-bar .medic-requests-title {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    color: #ff6b6b;
+    margin-bottom: 8px;
+}
+
+.medic-req-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    margin-bottom: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
+}
+
+.medic-req-item:last-child {
+    margin-bottom: 0;
+}
+
+.medic-req-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #ffffff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.medic-req-name i {
+    color: #ff6b6b;
+    margin-right: 6px;
+}
+
+.medic-req-btn {
+    border: none;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    padding: 6px 14px;
+    border-radius: 6px;
+    color: #fff;
+    transition: opacity 0.15s ease;
+}
+
+.medic-req-btn:hover {
+    opacity: 0.82;
+}
+
+.medic-req-btn.accept {
+    background: #16a34a;
+}
+
+.medic-req-btn.decline {
+    background: #b91c1c;
+    margin-left: 6px;
+}
+
+.medic-req-accepted {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    color: #4ade80;
+    border: 1px solid rgba(74, 222, 128, 0.5);
+    padding: 5px 10px;
+    border-radius: 6px;
+    white-space: nowrap;
+}

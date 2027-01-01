@@ -27,6 +27,9 @@ local spawnableObjects = {
     spawn_barrier = -143315610,
     spawn_spikes  = -874338148,
     spawn_light   = -350795026,
+    -- EMS / ambulance objects
+    spawn_stretcher  = joaat("prop_ld_stretcher_01"),
+    spawn_wheelchair = joaat("prop_wheelchair_01"),
 }
 
 local placedObjects    = {}
@@ -359,8 +362,9 @@ function OpenOfficerMenu(playerData)
         poses       = tabs.poses ~= false,
     }
     if deptKind == "medical" then
-        -- EMS menu: no police objects / vehicles (ALPR, seize, spikes...)
-        enabledTabs.objects = false
+        -- EMS menu: Frequency is replaced by ambulance objects.
+        enabledTabs.frequency = false
+        enabledTabs.objects = true
         enabledTabs.vehicles = false
     end
 
@@ -380,6 +384,7 @@ function OpenOfficerMenu(playerData)
         fakePlayers = fakePlayers,
         deptKind    = deptKind,
         jobName     = (playerData.job and playerData.job.name) or "",
+        medicRequests = (PLTGetMedicRequests and PLTGetMedicRequests()) or {},
     })
 end
 
@@ -1207,7 +1212,14 @@ function BeginObjectPlacement(objectKey)
         rotateLabel  = T("rotate_object"),
     })
 
-    LoadModel(modelHash)
+    LoadModel(modelHash, 300)
+    if not HasModelLoaded(modelHash) then
+        isPlacingObject = false
+        ghostObject = nil
+        SendNUIMessage({ action = "togglePlacementHelp", visible = false })
+        Framework.Notify("This object model could not be loaded.", "error")
+        return
+    end
 
     local ped      = PlayerPedId()
     local origin   = GetEntityCoords(ped)

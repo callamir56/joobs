@@ -707,7 +707,84 @@ function PLTLibServer.GetFrameworkJobRanks(source, callback, jobName)
     table.sort(ranks, function(a, b)
         return (tonumber(a.level) or 0) < (tonumber(b.level) or 0)
     end)
+    if ranks[#ranks] then
+        ranks[#ranks].bossMenu = true
+    end
     callback({ framework = fwType, job = job, ranks = ranks })
+end
+
+-- Make sure every department with a framework job has a rank node
+-- filled from the framework job grades (so ambulance ranks show up
+-- everywhere and the boss menu can be opened by the top grade).
+-- Safe to call repeatedly; existing admin-made ranks are kept, only
+-- a missing bossMenu flag on the highest grade is repaired.
+function PLTLibServer.EnsureDepartmentRanks(onlyDeptId)
+    if not (DepartmentData and DepartmentData.nodes) then return end
+
+    local function ensureForDept(dept, done)
+        local fwJob = dept.frameworkJob
+        if not fwJob or fwJob == "" then
+            if done then done() end
+            return
+        end
+
+        local rankNode = PLTServerNodes.GetLinkedRankNode(dept.id, DepartmentData)
+
+        PLTLibServer.GetFrameworkJobRanks(0, function(res)
+            local fwRanks = (res and res.ranks) or {}
+
+            if rankNode then
+                if not rankNode.ranks or #rankNode.ranks == 0 then
+                    if #fwRanks > 0 then rankNode.ranks = fwRanks end
+                else
+                    local hasBoss = false
+                    local highest = nil
+                    for _, r in ipairs(rankNode.ranks) do
+                        if r.bossMenu == true or r.bossMenu == 1 then hasBoss = true end
+                        if not highest or (tonumber(r.level) or 0) > (tonumber(highest.level) or 0) then
+                            highest = r
+                        end
+                    end
+                    if not hasBoss and highest then highest.bossMenu = true end
+                end
+            elseif #fwRanks > 0 then
+                local newId = tostring(dept.id) .. "_ranks_" .. tostring(os.time())
+                table.insert(DepartmentData.nodes, {
+                    id    = newId,
+                    type  = "rank",
+                    label = tostring(dept.label or dept.id) .. " Ranks",
+                    ranks = fwRanks,
+                    x     = (tonumber(dept.x) or 100) + 250,
+                    y     = (tonumber(dept.y) or 150) + 230,
+                })
+                DepartmentData.links = DepartmentData.links or {}
+                table.insert(DepartmentData.links, { from = dept.id, to = newId })
+            end
+
+            if done then done() end
+        end, fwJob)
+    end
+
+    local depts = {}
+    for _, n in ipairs(DepartmentData.nodes) do
+        if n.type == "department" and (not onlyDeptId or tostring(n.id) == tostring(onlyDeptId)) then
+            table.insert(depts, n)
+        end
+    end
+    if #depts == 0 then return end
+
+    local idx = 0
+    local function nextDept()
+        idx = idx + 1
+        local dept = depts[idx]
+        if not dept then
+            SaveDepartments()
+            TriggerClientEvent("plt_departments:client:SyncJobs", -1, DepartmentData)
+            return
+        end
+        ensureForDept(dept, nextDept)
+    end
+    nextDept()
 end
 
 function PLTLibServer.SyncESXMembersWithRoster()
@@ -820,6 +897,8 @@ function PLTLibServer.StartupLoadThread()
             end
             SaveDepartments()
         end
+
+        PLTLibServer.EnsureDepartmentRanks()
 
         SaveBalances()
 
