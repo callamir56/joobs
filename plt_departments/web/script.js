@@ -1072,6 +1072,16 @@ function getLinkedRankNodesForDepartment(deptId) {
 function getFrameworkJobForRankNode(rankNode) {
     const deptNode = findLinkedDepartmentNode(rankNode.id);
     if (deptNode) {
+        // Strong ambulance identity wins over a stale frameworkJob
+        // (ambulance departments created as generic custom
+        // departments used to default to the police job).
+        const deptIdStr = String(deptNode.id || '').toLowerCase();
+        const deptLabelStr = String(deptNode.label || '').trim().toLowerCase();
+        const emsMention = /(^|[^a-z])ems([^a-z]|$)/.test(deptIdStr) || /(^|[^a-z])ems([^a-z]|$)/.test(deptLabelStr);
+        if (deptIdStr.includes('ambulance') || deptIdStr.includes('medical') || deptIdStr.includes('hospital') || emsMention
+            || deptLabelStr.includes('ambulance') || deptLabelStr.includes('medical') || deptLabelStr.includes('hospital')) {
+            return 'ambulance';
+        }
         if (deptNode.frameworkJob && String(deptNode.frameworkJob).trim() !== '') {
             return String(deptNode.frameworkJob).trim().toLowerCase();
         }

@@ -1218,6 +1218,7 @@ window.pltFindLinkedNode = function(startId, wantedType) {
             const node = data.nodes.find(n => window.pltNormalizeNodeId(n.id) === target);
             if (!node) continue;
             if (node.type === wantedType) return node;
+            if (node.type === 'department') continue;
             visited[target] = true;
             queue.push(target);
         }

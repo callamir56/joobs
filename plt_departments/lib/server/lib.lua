@@ -667,6 +667,15 @@ function PLTLibServer.GetFrameworkJobRanks(source, callback, jobName)
     if fwType == "esx" then
         local rows = MySQL.Sync.fetchAll(
             "SELECT grade, label, salary FROM job_grades WHERE LOWER(job_name) = LOWER(?) ORDER BY grade ASC", { job })
+        if not rows or #rows == 0 then
+            local aliases = { bcso = 'offsheriff', sheriff = 'offsheriff', lspd = 'police',
+                ems = 'ambulance', medical = 'ambulance', hospital = 'ambulance' }
+            local alias = aliases[job]
+            if alias then
+                rows = MySQL.Sync.fetchAll(
+                    "SELECT grade, label, salary FROM job_grades WHERE LOWER(job_name) = LOWER(?) ORDER BY grade ASC", { alias })
+            end
+        end
         for _, row in ipairs(rows or {}) do
             local level = tonumber(row.grade) or 0
             local name  = (row.label and tostring(row.label) ~= "") and row.label or ("Grade " .. level)
@@ -818,6 +827,79 @@ function PLTLibServer.EnsureDepartmentRanks(onlyDeptId)
     nextDept()
 end
 
+
+-- Repair departments whose frameworkJob does not match the job the
+-- department actually represents (e.g. an ambulance department that
+-- was created as a generic custom department and therefore ended up
+-- with frameworkJob = "police", showing police ranks in its rank
+-- node and boss menu). Identity is derived from the department node
+-- id/label; the correction is only applied when the intended job
+-- really exists (has grades). ESX only - QB job names differ.
+function PLTLibServer.EnsureDepartmentJobs(onlyDeptId, onDone)
+    local function finish(changed)
+        if changed then
+            SaveDepartments()
+            TriggerClientEvent("plt_departments:client:SyncJobs", -1, DepartmentData)
+        end
+        if onDone then onDone() end
+    end
+
+    if not (Framework and Framework.Type == "esx") then finish(false) return end
+    if not (DepartmentData and DepartmentData.nodes) then finish(false) return end
+
+    local function identityJob(node)
+        local id    = tostring(node.id or ''):lower()
+        local label = tostring(node.label or ''):lower()
+
+        local function mentionsEms(s)
+            return s == 'ems' or s:find('^ems[^a-z]') ~= nil
+                or s:find('[^a-z]ems[^a-z]') ~= nil or s:find('[^a-z]ems$') ~= nil
+        end
+        if id:find('ambulance', 1, true) or id:find('medical', 1, true) or id:find('hospital', 1, true) or mentionsEms(id)
+            or label:find('ambulance', 1, true) or label:find('medical', 1, true) or label:find('hospital', 1, true) or mentionsEms(label) then
+            return 'ambulance'
+        end
+        if id:find('offpolice', 1, true) then return 'offpolice' end
+        if id:find('offsheriff', 1, true) or id == 'bcso' or id == 'sheriff' then return 'offsheriff' end
+        if id == 'police' or id == 'lspd' then return 'police' end
+        return nil
+    end
+
+    local depts = {}
+    for _, n in ipairs(DepartmentData.nodes) do
+        if n.type == 'department' and (not onlyDeptId or tostring(n.id) == tostring(onlyDeptId)) then
+            table.insert(depts, n)
+        end
+    end
+    if #depts == 0 then finish(false) return end
+
+    local changed = false
+    local idx = 0
+    local function nextDept()
+        idx = idx + 1
+        local dept = depts[idx]
+        if not dept then finish(changed) return end
+
+        local want    = identityJob(dept)
+        local current = tostring(dept.frameworkJob or ''):lower()
+        if not want or want == current then
+            nextDept()
+            return
+        end
+
+        PLTLibServer.GetFrameworkJobRanks(0, function(res)
+            if res and res.ranks and #res.ranks > 0 then
+                print(('[plt_departments] Fixed frameworkJob for department %s: "%s" -> "%s"'):format(
+                    tostring(dept.id), current, want))
+                dept.frameworkJob = want
+                changed = true
+            end
+            nextDept()
+        end, want)
+    end
+    nextDept()
+end
+
 function PLTLibServer.SyncESXMembersWithRoster()
     if Framework.Type ~= "esx" then return end
     for _, playerId in ipairs(GetPlayers()) do
@@ -929,7 +1011,9 @@ function PLTLibServer.StartupLoadThread()
             SaveDepartments()
         end
 
-        PLTLibServer.EnsureDepartmentRanks()
+        PLTLibServer.EnsureDepartmentJobs(nil, function()
+            PLTLibServer.EnsureDepartmentRanks()
+        end)
 
         SaveBalances()
 

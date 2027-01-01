@@ -481,28 +481,33 @@ function PLTLibClient.OpenBossMenuUI(
     local rankLabel   = "RANK " .. tostring(playerGrade)
 
     if nodeId and deptData.links and deptData.nodes and LocalPlayerJob then
-        for _, link in ipairs(deptData.links) do
-            local neighbour = nil
-            if tostring(link.from) == tostring(nodeId) then
-                neighbour = link.to
-            elseif tostring(link.to) == tostring(nodeId) then
-                neighbour = link.from
-            end
-
-            if neighbour then
-                for _, node in ipairs(deptData.nodes) do
-                    if tostring(node.id) == tostring(neighbour) and node.type == "rank" then
-                        if node.ranks then
-                            for _, rank in ipairs(node.ranks) do
-                                if tonumber(rank.level) == tonumber(playerGrade) and rank.label then
-                                    rankLabel = rank.label
-                                end
-                            end
+        local deptId = GetDepartmentForNode(nodeId, deptData)
+        local rankNode = nil
+        if deptId then
+            for _, link in ipairs(deptData.links) do
+                local neighbour = nil
+                if tostring(link.from) == tostring(deptId) then
+                    neighbour = link.to
+                elseif tostring(link.to) == tostring(deptId) then
+                    neighbour = link.from
+                end
+                if neighbour then
+                    for _, node in ipairs(deptData.nodes) do
+                        if tostring(node.id) == tostring(neighbour) and node.type == "rank" then
+                            rankNode = node
+                            break
                         end
-                        break
                     end
                 end
-                break
+                if rankNode then break end
+            end
+        end
+        if rankNode and rankNode.ranks then
+            for _, rank in ipairs(rankNode.ranks) do
+                if tonumber(rank.level) == tonumber(playerGrade) and rank.name then
+                    rankLabel = rank.name
+                    break
+                end
             end
         end
     end
