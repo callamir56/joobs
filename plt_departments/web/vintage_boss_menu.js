@@ -4,7 +4,8 @@ window.vintageApps = {
     dept_manager: { id: 'dept', title: window.T('dept_roster') },
     member_db: { id: 'members', title: window.T('personnel_records') },
     finances: { id: 'finances', title: window.T('dept_finances') },
-    safari: { id: 'safari', title: window.T('netscape_navigator') }
+    safari: { id: 'safari', title: window.T('netscape_navigator') },
+    vehicles: { id: 'vehicles', title: window.T('app_vehicles') }
 };
 
 window.openVintageApp = function(appId) {
@@ -25,6 +26,8 @@ window.openVintageApp = function(appId) {
             window.renderFinancesApp('main', true);
         } else if (appId === 'safari') {
             window.renderSafariApp('intranet', 'dashboard');
+        } else if (appId === 'vehicles') {
+            window.renderVehiclesApp(true);
         }
     }
 };

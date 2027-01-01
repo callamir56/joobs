@@ -346,6 +346,7 @@ window.openMacApp = function(type) {
     else if (type === 'settings') { windowId = 'settings'; appName = window.T('app_settings'); }
     else if (type === 'cameras') { windowId = 'cameras'; appName = window.T('app_cameras'); }
     else if (type === 'member_db') { windowId = 'members'; appName = window.T('app_records'); }
+    else if (type === 'vehicles') { windowId = 'vehicles'; appName = window.T('app_vehicles'); }
     
     const win = document.getElementById(`mac-window-${windowId}`);
     
@@ -364,6 +365,7 @@ window.openMacApp = function(type) {
     else if (type === 'settings') dockId = 'dock-settings';
     else if (type === 'cameras') dockId = 'dock-cameras';
     else if (type === 'member_db') dockId = 'dock-members';
+    else if (type === 'vehicles') dockId = 'dock-vehicles';
     
     const dockItem = document.getElementById(dockId);
     if (dockItem) {
@@ -389,6 +391,8 @@ window.openMacApp = function(type) {
             window.renderFinancesApp('main');
         } else if (type === 'member_db') {
             window.renderMembersApp('main');
+        } else if (type === 'vehicles') {
+            window.renderVehiclesApp(true);
         } else if (type === 'safari') {
             window.renderSafariApp('intranet');
         } else if (type === 'mail') {
@@ -1836,6 +1840,85 @@ window.viewCamera = function(nodeId, camIndex) {
 };
 
 // Function: Render Finances App with Tab Support
+
+// ============================================================
+// Department vehicles app (boss menu): list every department
+// vehicle that is currently out and return them to the garage.
+// Occupied vehicles are protected and never respawned.
+// ============================================================
+
+window.renderVehiclesApp = function(showLoader = true, targetId = null) {
+    if (!targetId) {
+        targetId = (window.currentBossTheme === 'vintage') ? 'vintage-app-container-vehicles' : 'mac-app-container-vehicles';
+    }
+    const content = document.getElementById(targetId);
+    if (!content) return;
+
+    const deptLabel = window.pltBossCurrentDept().label;
+
+    if (showLoader) setTranslatedHTML(content, `<div class="mac-loader"></div>`);
+
+    window.pltBossNuiFetch('getDeptVehicles', {}).then(function(list) {
+        if (!Array.isArray(list)) list = [];
+
+        const rows = list.map(function(v) {
+            const pos = (v.x !== undefined && v.x !== null)
+                ? `${Math.round(v.x)}, ${Math.round(v.y)}, ${Math.round(v.z)}`
+                : '-';
+            const status = v.occupied
+                ? `<span style="color:#ff3b30;font-weight:700;">${window.T('vehicle_occupied')}</span>`
+                : `<span style="color:#30d158;font-weight:700;">${window.T('vehicle_out')}</span>`;
+            const btn = v.occupied
+                ? `<button disabled style="opacity:.45;cursor:not-allowed;padding:5px 10px;">${window.T('return_vehicle')}</button>`
+                : `<button onclick="window.returnDeptVehicle(${v.netId})" style="padding:5px 10px;">${window.T('return_vehicle')}</button>`;
+            return `<tr>
+                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${v.label || ''}</td>
+                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${v.model || ''}</td>
+                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${v.plate || '-'}</td>
+                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${v.ownerName || '-'}</td>
+                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${pos}</td>
+                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${status}</td>
+                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${btn}</td>
+            </tr>`;
+        }).join('');
+
+        setTranslatedHTML(content, `
+            <div style="padding:16px;">
+                <h3 style="margin:0 0 4px;">${window.T('dept_vehicles_title')} — ${deptLabel}</h3>
+                <div style="opacity:.65;font-size:12px;margin-bottom:12px;">${window.T('vehicles_respawn_hint')}</div>
+                <div style="display:flex;gap:8px;margin-bottom:14px;">
+                    <button onclick="window.respawnAllDeptVehicles()" style="padding:7px 12px;">${window.T('respawn_all_vehicles')}</button>
+                    <button onclick="window.renderVehiclesApp(true)" style="padding:7px 12px;">Refresh</button>
+                </div>
+                ${list.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px;">
+                    <thead><tr>
+                        <th style="text-align:left;padding:6px 8px;">${window.T('vehicle_label')}</th>
+                        <th style="text-align:left;padding:6px 8px;">${window.T('spawn_code')}</th>
+                        <th style="text-align:left;padding:6px 8px;">${window.T('vehicle_plate')}</th>
+                        <th style="text-align:left;padding:6px 8px;">${window.T('vehicle_owner')}</th>
+                        <th style="text-align:left;padding:6px 8px;">${window.T('world_position')}</th>
+                        <th style="text-align:left;padding:6px 8px;"></th>
+                        <th style="text-align:left;padding:6px 8px;"></th>
+                    </tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>` : `<div>${window.T('no_vehicles_out')}</div>`}
+            </div>
+        `);
+    }).catch(function() {});
+};
+
+window.returnDeptVehicle = function(netId) {
+    window.pltBossNuiFetch('returnDeptVehicle', { netId: netId }).then(function() {
+        setTimeout(function() { window.renderVehiclesApp(true); }, 700);
+    }).catch(function() {});
+};
+
+window.respawnAllDeptVehicles = function() {
+    window.pltBossNuiFetch('respawnDeptVehicles', {}).then(function() {
+        setTimeout(function() { window.renderVehiclesApp(true); }, 12000);
+    }).catch(function() {});
+};
+
 window.renderFinancesApp = function(tab, showLoader = true, targetId = null) {
     if (!targetId) {
         targetId = (window.currentBossTheme === 'vintage') ? 'vintage-app-container-finances' : 'mac-app-container-finances';
@@ -2159,6 +2242,7 @@ window.closeMacApp = function(windowId) {
         else if (windowId === 'finances') dockId = 'dock-finances';
         else if (windowId === 'safari') dockId = 'dock-safari';
         else if (windowId === 'calculator') dockId = 'dock-calculator';
+        else if (windowId === 'vehicles') dockId = 'dock-vehicles';
         else if (windowId === 'mail') dockId = 'dock-mail';
         else if (windowId === 'clock') dockId = 'dock-clock';
         else if (windowId === 'settings') dockId = 'dock-settings';
@@ -2230,6 +2314,7 @@ window.shutdownPC = function() {
     window.closeMacApp('mail');
     window.closeMacApp('clock');
     window.closeMacApp('settings');
+    window.closeMacApp('vehicles');
 
     // Close all vintage windows
     if (typeof window.closeVintageApp === 'function') {
@@ -2237,6 +2322,7 @@ window.shutdownPC = function() {
         window.closeVintageApp('members');
         window.closeVintageApp('finances');
         window.closeVintageApp('safari');
+        window.closeVintageApp('vehicles');
     }
     
     // Clear all modern dock dots

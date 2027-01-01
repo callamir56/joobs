@@ -1658,6 +1658,8 @@ CreateThread(function()
                         end
                     end
                     if validModel and IsControlJustPressed(0, 38) then
+                        local storeNetId = NetworkGetNetworkIdFromEntity(vehicle)
+                        if storeNetId and storeNetId ~= 0 then TriggerServerEvent("plt_departments:server:UnregisterDeptVehicle", storeNetId) end
                         SafeDeleteEntity(vehicle)
                         Framework.Notify("Vehicle stored!", "success")
                     end

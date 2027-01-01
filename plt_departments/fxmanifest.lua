@@ -55,6 +55,7 @@ server_scripts {
     'server/boss_menu.lua',
     'server/officer_menu.lua',
     'server/death_system.lua',
+    'server/dept_vehicles.lua',
     'server/dispatch.lua',
     'server/radar.lua',
     'server/breathalyzer.lua',

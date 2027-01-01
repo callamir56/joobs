@@ -343,6 +343,12 @@
                                     </div>
                                     <div class="dock-label">Cameras</div>
                                 </div>
+                                <div class="dock-item" id="dock-vehicles" onclick="window.openMacApp('vehicles')" title="Vehicles">
+                                    <div class="dock-icon" style="background: none; box-shadow: none;">
+                                        <img src="img/car.svg" style="width: 100%; height: 100%; object-fit: contain;">
+                                    </div>
+                                    <div class="dock-label">Vehicles</div>
+                                </div>
                                 <div class="dock-item" id="dock-calculator" onclick="window.openMacApp('calculator')" title="Calculator">
                                     <div class="dock-icon" style="background: none; box-shadow: none;">
                                         <img src="img/calculator.png" style="width: 100%; height: 100%; object-fit: contain;">
@@ -447,6 +453,16 @@
                             </div>
                             <div class="win-content">
                                 <div id="mac-app-container-safari"></div>
+                            </div>
+                        </div>
+
+                        <div id="mac-window-vehicles" class="mac-window hidden" data-app="Vehicles" style="left: 180px; top: 120px; width: 760px; height: 520px;">
+                            <div class="win-header">
+                                <div class="win-close" onclick="window.closeMacApp('vehicles')"></div>
+                                <div class="win-title" id="win-title-vehicles">Department Vehicles</div>
+                            </div>
+                            <div class="win-content">
+                                <div id="mac-app-container-vehicles"></div>
                             </div>
                         </div>
 
@@ -571,6 +587,10 @@
                                 <img src="img/safari90.png">
                                 <span>Netscape</span>
                             </div>
+                            <div class="desktop-icon" onclick="window.openVintageApp('vehicles')">
+                                <img src="img/car.svg">
+                                <span>Vehicles</span>
+                            </div>
                         </div>
 
                         <div class="trash-icon">
@@ -643,6 +663,21 @@
                             </div>
                             <div class="vintage-win-content">
                                 <div id="vintage-app-container-safari"></div>
+                            </div>
+                        </div>
+
+                        <div id="vintage-window-vehicles" class="vintage-window hidden" data-app="Vehicles" style="left: 100px; top: 140px; width: 850px; height: 650px;">
+                            <div class="vintage-win-header">
+                                <div class="vintage-win-close" onclick="window.closeVintageApp('vehicles')"></div>
+                                <div class="vintage-win-title">Department Vehicles</div>
+                                <div class="vintage-win-zoom"></div>
+                            </div>
+                            <div class="vintage-win-info">
+                                <span>Vehicles</span>
+                                <span>Garage</span>
+                            </div>
+                            <div class="vintage-win-content">
+                                <div id="vintage-app-container-vehicles"></div>
                             </div>
                         </div>
 

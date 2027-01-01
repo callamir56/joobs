@@ -351,12 +351,24 @@ function PLTLibClient.HandleInteract(locData)
 
                     SetNuiFocus(true, true)
                     if PLTPushLocaleToNUI then PLTPushLocaleToNUI() end
-                    SendNUIMessage({
-                        action      = "openGarage",
-                        vehicles    = vehicles,
-                        spawnPoints = spawnPoints,
-                        deptName    = title,
-                    })
+                    Framework.TriggerCallback("plt_departments:server:GetGarageAvailability", function(availability)
+                        if type(availability) == "table" then
+                            for _, veh in ipairs(vehicles) do
+                                local info = availability[tostring(veh.model) .. "|" .. tostring(veh.label)]
+                                if info then
+                                    veh.activeCount = tonumber(info.active) or 0
+                                end
+                            end
+                        end
+                        SendNUIMessage({
+                            action      = "openGarage",
+                            vehicles    = vehicles,
+                            spawnPoints = spawnPoints,
+                            deptName    = title,
+                            nodeId      = nodeId,
+                            deptId      = deptId,
+                        })
+                    end, deptId)
                 else
                     local msg = (locType == "helipad")
                         and T("no_aircraft_configured")
@@ -370,6 +382,8 @@ function PLTLibClient.HandleInteract(locData)
         local ped     = PlayerPedId()
         local vehicle = GetVehiclePedIsIn(ped, false)
         if vehicle ~= 0 then
+            local storeNetId = NetworkGetNetworkIdFromEntity(vehicle)
+            if storeNetId and storeNetId ~= 0 then TriggerServerEvent("plt_departments:server:UnregisterDeptVehicle", storeNetId) end
             if DoesEntityExist(vehicle) then DeleteEntity(vehicle) end
             Framework.Notify(T("vehicle_stored"), "success")
         else
@@ -676,6 +690,20 @@ function PLTLibClient.HandleSpawnVehicle(vehicleData, cb)
                 end
 
                 SetVehicleEngineOn(spawnedVehicle, true, true)
+
+                if not vehicleData.isImpounded and vehicleData.nodeId then
+                    CreateThread(function()
+                        local netId = 0
+                        for _ = 1, 50 do
+                            Wait(100)
+                            netId = NetworkGetNetworkIdFromEntity(spawnedVehicle)
+                            if netId and netId ~= 0 then break end
+                        end
+                        if netId and netId ~= 0 then
+                            TriggerServerEvent("plt_departments:server:RegisterDeptVehicle", netId, vehicleData.nodeId, vehicleData.model, vehicleData.label, plate)
+                        end
+                    end)
+                end
                 local notifKey = vehicleData.isImpounded and "vehicle_unimpounded" or "vehicle_spawned"
                 Framework.Notify(T(notifKey), "success")
             end, spawnPos, true)
@@ -690,6 +718,14 @@ function PLTLibClient.HandleSpawnVehicle(vehicleData, cb)
         Framework.TriggerCallback("plt_departments:server:canUnimpound", function(canUnimpound)
             if canUnimpound then DoSpawn() end
         end, vehicleData.plate)
+    elseif vehicleData.nodeId then
+        Framework.TriggerCallback("plt_departments:server:RequestGarageVehicle", function(result)
+            if result and result.ok then
+                DoSpawn()
+            else
+                Framework.Notify((result and result.msg) or "You cannot take this vehicle.", "error")
+            end
+        end, { nodeId = vehicleData.nodeId, model = vehicleData.model, label = vehicleData.label })
     else
         DoSpawn()
     end
@@ -908,6 +944,24 @@ function PLTLibClient.RegisterCoreCallbacks()
     RegisterNUICallback("sendDepartmentMail", function(data, cb)
         TriggerServerEvent("plt_departments:server:sendDepartmentMail", data)
         cb({ ok = true })
+    end)
+
+    RegisterNUICallback("getDeptVehicles", function(data, cb)
+        Framework.TriggerCallback("plt_departments:server:GetDeptVehicles", function(result)
+            cb(result or {})
+        end)
+    end)
+
+    RegisterNUICallback("returnDeptVehicle", function(data, cb)
+        if data and data.netId then
+            TriggerServerEvent("plt_departments:server:ReturnDeptVehicle", tonumber(data.netId))
+        end
+        cb("ok")
+    end)
+
+    RegisterNUICallback("respawnDeptVehicles", function(data, cb)
+        TriggerServerEvent("plt_departments:server:RespawnDeptVehicles")
+        cb("ok")
     end)
 
     RegisterNUICallback("getPlayers", function(data, cb)

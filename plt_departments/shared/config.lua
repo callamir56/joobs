@@ -204,6 +204,14 @@ Config.Death = {
     DoctorDistance = 3.5,
 }
 
+-- Department vehicles: per-vehicle garage limit + boss menu respawn.
+Config.DeptVehicles = {
+    -- Seconds between the boss pressing "respawn" and the vehicles
+    -- disappearing. Every online member of the department gets a
+    -- notification before that. Occupied vehicles are never respawned.
+    RespawnSeconds = 10,
+}
+
 -- Server Jobs manager (the JOBS tab inside /managedepts).
 -- ESX jobs are read/written in the `jobs` / `job_grades` tables.
 Config.ServerJobs = {
@@ -1290,6 +1298,17 @@ Config.Translations = {
         ["sync_ranks_from_job"] = "SYNC RANKS FROM JOB",
         ["boss_menu_for_job"] = "BOSS MENU FOR JOB",
         ["boss_menu_for_job_hint"] = "Tick the job(s) this boss menu belongs to. No ticks = linked department.",
+        ["vehicle_limit"] = "Limit (0=Unlimited)",
+        ["app_vehicles"] = "Vehicles",
+        ["dept_vehicles_title"] = "Department Vehicles",
+        ["respawn_all_vehicles"] = "RESPAWN ALL VEHICLES",
+        ["return_vehicle"] = "RETURN",
+        ["vehicle_occupied"] = "OCCUPIED",
+        ["vehicle_out"] = "OUT",
+        ["no_vehicles_out"] = "No department vehicles are out right now.",
+        ["vehicles_respawn_hint"] = "Respawning takes a few seconds. Occupied vehicles are skipped and stay out.",
+        ["vehicle_owner"] = "Taken by",
+        ["vehicle_plate"] = "Plate",
         ["hex_stretcher"] = "STRETCHER",
         ["hex_wheelchair"] = "WHEELCHAIR",
         ["hex_ems_cone"] = "CONE",

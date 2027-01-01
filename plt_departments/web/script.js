@@ -774,7 +774,7 @@ function renderGarageVehicles(vehicles) {
                 ${feeText}
             </div>
             <div class="vehicle-action-area">
-                <div class="vehicle-status-minimal">${veh.isImpounded ? 'IMPOUNDED' : 'READY'}</div>
+                <div class="vehicle-status-minimal">${veh.isImpounded ? 'IMPOUNDED' : (veh.limit > 0 ? ((veh.activeCount || 0) >= veh.limit ? 'ALL OUT (' + veh.limit + '/' + veh.limit + ')' : (veh.activeCount || 0) + ' / ' + veh.limit + ' OUT') : 'READY')}</div>
                 <div class="spawn-icon-btn">
                     <i class="fas fa-chevron-right"></i>
                 </div>
@@ -818,6 +818,8 @@ function spawnVehicle(vehData) {
             props: vehData.props,
             livery: vehData.livery ?? null,
             isImpounded: vehData.isImpounded,
+            label: vehData.label,
+            nodeId: currentGarageData.nodeId,
             spawnPoints: currentGarageData.spawnPoints // Pass ALL points to find a free one
         })
     });
@@ -1903,7 +1905,7 @@ function renderInspector() {
                         <button class="delete-rank-btn btn-delete" style="width: 32px; height: 32px;"><i class="fas fa-trash" style="font-size: 10px;"></i></button>
                     </div>
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 10px;">
                     <div class="field" style="margin-bottom: 0;">
                         <label style="font-size: 8px; opacity: 0.6;" data-translate="spawn_code">SPAWN CODE</label>
                         <input type="text" class="v-model" value="${veh.model}" placeholder="vic" style="height: 32px; font-size: 11px;">
@@ -1916,12 +1918,17 @@ function renderInspector() {
                         <label style="font-size: 8px; opacity: 0.6;" data-translate="min_grade">MIN GRADE</label>
                         <input type="number" class="v-grade" value="${veh.minGrade !== undefined && veh.minGrade !== null ? veh.minGrade : ''}" min="0" placeholder="0" style="height: 32px; font-size: 11px;">
                     </div>
+                    <div class="field" style="margin-bottom: 0;">
+                        <label style="font-size: 8px; opacity: 0.6;" data-translate="vehicle_limit">LIMIT (0=UNLIMITED)</label>
+                        <input type="number" class="v-limit" value="${veh.limit !== undefined && veh.limit !== null ? veh.limit : 0}" min="0" placeholder="0" style="height: 32px; font-size: 11px;">
+                    </div>
                 </div>
             `;
             item.querySelector('.v-label').onchange = (e) => updateVehicleInfo(index, 'label', e.target.value);
             item.querySelector('.v-model').onchange = (e) => updateVehicleInfo(index, 'model', e.target.value);
             item.querySelector('.v-livery').onchange = (e) => updateVehicleInfo(index, 'livery', e.target.value === '' ? null : parseInt(e.target.value));
             item.querySelector('.v-grade').onchange = (e) => updateVehicleInfo(index, 'minGrade', e.target.value === '' ? 0 : parseInt(e.target.value));
+            item.querySelector('.v-limit').onchange = (e) => updateVehicleInfo(index, 'limit', e.target.value === '' ? 0 : parseInt(e.target.value));
             item.querySelector('.btn-delete').onclick = () => deleteVehicleFromNode(index);
             applyTranslations(item);
             vehList.appendChild(item);
