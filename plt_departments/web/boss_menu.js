@@ -1857,7 +1857,10 @@ window.renderVehiclesApp = function(showLoader = true, targetId = null) {
     const deptLabel = window.pltBossCurrentDept().label;
     if (showLoader) setTranslatedHTML(content, `<div class="mac-loader"></div>`);
 
-    window.pltBossNuiFetch('getDeptVehicles', {}).then(function(data) {
+    window.pltBossNuiFetch('getDeptVehicles', {}).then(function(res) {
+        if (!res || !res.ok) return null;
+        return res.json();
+    }).then(function(data) {
         const list = (data && Array.isArray(data.vehicles)) ? data.vehicles : (Array.isArray(data) ? data : []);
         const garage = (data && Array.isArray(data.garage)) ? data.garage : [];
 
