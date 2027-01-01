@@ -1071,18 +1071,29 @@ function getLinkedRankNodesForDepartment(deptId) {
 
 function getFrameworkJobForRankNode(rankNode) {
     const deptNode = findLinkedDepartmentNode(rankNode.id);
-    if (deptNode && deptNode.frameworkJob && String(deptNode.frameworkJob).trim() !== '') {
-        return String(deptNode.frameworkJob).trim().toLowerCase();
+    if (deptNode) {
+        if (deptNode.frameworkJob && String(deptNode.frameworkJob).trim() !== '') {
+            return String(deptNode.frameworkJob).trim().toLowerCase();
+        }
+        const deptId = String(deptNode.id || '').trim().toLowerCase();
+        if (deptId !== '') return deptId;
     }
-    return 'police';
+    // Last resort: guess from the rank node's own id/label
+    // (e.g. "ambulance_ranks" / "EMS Ranks") - never police.
+    const hay = `${rankNode.id || ''} ${rankNode.label || ''}`.toLowerCase();
+    for (const hint of ['ambulance', 'ems', 'offpolice', 'offsheriff', 'police', 'bcso', 'sasp', 'fib']) {
+        if (hay.includes(hint)) return hint;
+    }
+    return null;
 }
 
 async function fetchFrameworkRanks(jobName) {
+    if (!jobName) return null;
     try {
         const res = await fetch(`https://${GetParentResourceName()}/getFrameworkRanks`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ jobName: jobName || 'police' })
+            body: JSON.stringify({ jobName: jobName })
         });
         if (!res || !res.ok) return null;
         return await res.json();
@@ -1095,13 +1106,33 @@ async function syncRankNodeFromFramework(rankNode, force = false) {
     if (!rankNode || rankNode.type !== 'rank') return;
 
     const frameworkJob = getFrameworkJobForRankNode(rankNode);
+    if (!frameworkJob) return;
+
+    const hasRanks = Array.isArray(rankNode.ranks) && rankNode.ranks.length > 0;
     const lastSyncedJob = rankFrameworkSyncJobByNode[rankNode.id];
-    if (!force && lastSyncedJob === frameworkJob && Array.isArray(rankNode.ranks) && rankNode.ranks.length > 0) {
+    if (!force && hasRanks && lastSyncedJob === frameworkJob) {
         return;
     }
 
     const payload = await fetchFrameworkRanks(frameworkJob);
     if (!payload || !Array.isArray(payload.ranks) || payload.ranks.length === 0) return;
+
+    if (!force && hasRanks) {
+        // Keep admin-made ranks (add / edit / delete) as long as
+        // they belong to this job. Only replace them when none of
+        // their names match this job's grades (e.g. police ranks
+        // sitting inside the ambulance rank node).
+        const gradeNames = new Set(
+            payload.ranks.map(r => String(r.name || '').trim().toLowerCase()).filter(Boolean)
+        );
+        const anyMatch = rankNode.ranks.some(
+            r => gradeNames.has(String(r.name || '').trim().toLowerCase())
+        );
+        if (anyMatch) {
+            rankFrameworkSyncJobByNode[rankNode.id] = frameworkJob;
+            return;
+        }
+    }
 
     const previousBossByLevel = {};
     if (Array.isArray(rankNode.ranks)) {
@@ -1203,6 +1234,13 @@ function renderInspector() {
     if (selectedNode.type === 'rank') {
         const rankClone = cloneTemplate('tpl-rank-node');
         const rankRows = rankClone.querySelector('.rank-rows');
+
+        if (!Array.isArray(selectedNode.ranks)) selectedNode.ranks = [];
+
+        const syncRanksBtn = rankClone.querySelector('.sync-ranks-btn');
+        if (syncRanksBtn) {
+            syncRanksBtn.onclick = () => syncRankNodeFromFramework(selectedNode, true);
+        }
         
         if (selectedNode.ranks) {
             selectedNode.ranks.forEach((rank, index) => {
@@ -2576,10 +2614,11 @@ document.addEventListener('click', (e) => {
         const newNode = {
             id: (finalId === 'police' || finalId === 'bcso' || finalId === 'sasp' || finalId === 'ambulance') ? finalId : finalId + '_' + Date.now(),
             type: type,
-            frameworkJob: type === 'department' ? 'police' : ((finalId === 'police' || finalId === 'bcso' || finalId === 'sasp' || finalId === 'ambulance') ? finalId : undefined),
+            frameworkJob: (finalId === 'police' || finalId === 'bcso' || finalId === 'sasp' || finalId === 'ambulance') ? finalId : (type === 'department' ? 'police' : undefined),
             label: deptLabel || (type === 'rank' ? 'New Rank' : (type === 'boss_menu' ? 'Boss Menu' : (type === 'doctor_ped' ? 'Doctor' : 'New ' + type))),
             x: centerX,
             y: centerY,
+            ranks: type === 'rank' ? [] : undefined,
             level: type === 'rank' ? 0 : undefined,
             payment: type === 'rank' ? 500 : undefined,
             permType: type === 'permission' ? 'duty' : undefined,

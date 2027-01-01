@@ -1287,6 +1287,7 @@ Config.Translations = {
         ["node_doctor_ped"] = "Doctor Ped",
         ["doctor_ped"] = "Doctor",
         ["doctor_ped_location"] = "Doctor Ped Location",
+        ["sync_ranks_from_job"] = "SYNC RANKS FROM JOB",
         ["hex_stretcher"] = "STRETCHER",
         ["hex_wheelchair"] = "WHEELCHAIR",
         ["hex_ems_cone"] = "CONE",

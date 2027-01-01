@@ -746,6 +746,37 @@ function PLTLibServer.EnsureDepartmentRanks(onlyDeptId)
                         end
                     end
                     if not hasBoss and highest then highest.bossMenu = true end
+
+                    -- If none of the current rank names match this
+                    -- department job's grades, these ranks belong to
+                    -- another job (e.g. police ranks inside the
+                    -- ambulance node) -> replace with this job's
+                    -- own ranks.
+                    if #fwRanks > 0 then
+                        local gradeNames = {}
+                        for _, g in ipairs(fwRanks) do
+                            gradeNames[tostring(g.name or ''):lower()] = true
+                        end
+                        local anyMatch = false
+                        for _, r in ipairs(rankNode.ranks) do
+                            if gradeNames[tostring(r.name or ''):lower()] then
+                                anyMatch = true
+                                break
+                            end
+                        end
+                        if not anyMatch then
+                            local prevBoss = {}
+                            for _, r in ipairs(rankNode.ranks) do
+                                if r.bossMenu == true or r.bossMenu == 1 then
+                                    prevBoss[tonumber(r.level) or 0] = true
+                                end
+                            end
+                            for _, g in ipairs(fwRanks) do
+                                if prevBoss[tonumber(g.level) or 0] then g.bossMenu = true end
+                            end
+                            rankNode.ranks = fwRanks
+                        end
+                    end
                 end
             elseif #fwRanks > 0 then
                 local newId = tostring(dept.id) .. "_ranks_" .. tostring(os.time())
