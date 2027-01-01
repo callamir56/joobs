@@ -1234,6 +1234,33 @@ function renderInspector() {
             officerColorGrid.appendChild(item);
         });
         
+        // Duty blips: enabled toggle + which other jobs may see this job
+        const blipsBox = document.createElement('div');
+        blipsBox.style.cssText = "margin-bottom: 15px; padding: 12px; background: rgba(0,0,0,0.2); border-radius: 8px; border: 1px solid rgba(255,255,255,0.03);";
+        const blipDeptOptions = (Array.isArray(nodes) ? nodes : [])
+            .filter(n => n.type === 'department' && String(n.id) !== String(selectedNode.id))
+            .map(n => ({ id: String(n.id), label: n.label || String(n.id) }));
+        const blipVisibleTo = Array.isArray(selectedNode.officerBlipVisibleTo) ? selectedNode.officerBlipVisibleTo.map(String) : [];
+        blipsBox.innerHTML = `
+            <label style="display:flex;align-items:center;gap:8px;font-size:11px;cursor:pointer;">
+                <input type="checkbox" class="officer-blips-enabled" ${selectedNode.officerBlipsEnabled !== false ? 'checked' : ''}>
+                <span data-translate="officer_blips">DUTY BLIPS</span>
+            </label>
+            <div style="font-size:9px;opacity:.6;margin:6px 0 8px;" data-translate="officer_blips_hint">Round blip above on-duty members. Visible to their own job plus the ticked jobs below.</div>
+            <div style="font-size:8px;opacity:0.6;margin-bottom:6px;" data-translate="blips_visible_to">VISIBLE TO JOBS</div>
+            ${blipDeptOptions.length ? blipDeptOptions.map(o => `
+                <label style="display:flex;align-items:center;gap:8px;font-size:11px;cursor:pointer;margin-bottom:5px;">
+                    <input type="checkbox" class="officer-blip-visible" value="${o.id}" ${blipVisibleTo.includes(o.id) ? 'checked' : ''}>
+                    <span>${o.label}</span>
+                </label>`).join('') : '<div style="font-size:10px;opacity:.6;">—</div>'}
+        `;
+        blipsBox.querySelector('.officer-blips-enabled').onchange = (e) => updateNode('officerBlipsEnabled', e.target.checked);
+        blipsBox.querySelectorAll('.officer-blip-visible').forEach(cb => {
+            cb.onchange = () => window.toggleOfficerBlipVisibleTo(cb.value);
+        });
+        deptClone.appendChild(blipsBox);
+        if (typeof applyTranslations === 'function') applyTranslations(blipsBox);
+
         // Location (Vector3)
         const coordsClone = cloneTemplate('tpl-field-coords');
         const coordsInput = coordsClone.querySelector('input');
@@ -2259,6 +2286,18 @@ window.toggleBossMenuJob = function(jobKey) {
     const idx = selectedNode.bossJobs.findIndex(j => String(j).toLowerCase() === key);
     if (idx >= 0) selectedNode.bossJobs.splice(idx, 1);
     else selectedNode.bossJobs.push(key);
+    renderInspector();
+    renderCanvas();
+    saveData();
+};
+
+window.toggleOfficerBlipVisibleTo = function(deptId) {
+    if (!selectedNode || selectedNode.type !== 'department') return;
+    if (!Array.isArray(selectedNode.officerBlipVisibleTo)) selectedNode.officerBlipVisibleTo = [];
+    const key = String(deptId);
+    const idx = selectedNode.officerBlipVisibleTo.findIndex(j => String(j) === key);
+    if (idx >= 0) selectedNode.officerBlipVisibleTo.splice(idx, 1);
+    else selectedNode.officerBlipVisibleTo.push(key);
     renderInspector();
     renderCanvas();
     saveData();

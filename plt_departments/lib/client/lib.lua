@@ -964,6 +964,13 @@ function PLTLibClient.RegisterCoreCallbacks()
         cb("ok")
     end)
 
+    RegisterNUICallback("respawnDeptVehicle", function(data, cb)
+        if data and data.netId then
+            TriggerServerEvent("plt_departments:server:RespawnDeptVehicle", tonumber(data.netId))
+        end
+        cb("ok")
+    end)
+
     RegisterNUICallback("getPlayers", function(data, cb)
         Framework.TriggerCallback("plt_departments:server:getPlayers", function(result)
             cb(result)

@@ -14,6 +14,7 @@
 -- ============================================================
 
 local DeptVehicleRegistry = {} -- [netId] = {deptId, model, label, plate, owner, ownerName}
+local PendingRespawns = {} -- [netId] = true while a vehicle respawn countdown is running
 
 local function respawnSeconds()
     local cfg = Config.DeptVehicles or {}
@@ -261,11 +262,32 @@ end)
 Framework.CreateCallback("plt_departments:server:GetDeptVehicles", function(src, cb)
     local member = getMemberRecord(src)
     if not member or not member.dept or member.dept == 'none' or not hasBossAccess(src) then
-        cb({})
+        cb({ vehicles = {}, garage = {} })
         return
     end
 
     gcRegistry()
+
+    -- Configured garage vehicles of this department (inside/outside counts)
+    local garage = {}
+    if DepartmentData and DepartmentData.nodes then
+        for _, node in ipairs(DepartmentData.nodes) do
+            if node.type == 'vehicle' or node.type == 'helipad' then
+                local nodeDept = PLTServerNodes.ResolveDepartment(node.id, DepartmentData)
+                if nodeDept and tostring(nodeDept) == tostring(member.dept) then
+                    for _, veh in ipairs(node.vehicles or {}) do
+                        table.insert(garage, {
+                            label    = veh.label,
+                            model    = veh.model,
+                            minGrade = tonumber(veh.minGrade) or 0,
+                            limit    = tonumber(veh.limit) or 0,
+                            outCount = countActive(member.dept, vehicleKey(veh.model, veh.label)),
+                        })
+                    end
+                end
+            end
+        end
+    end
 
     local out = {}
     for netId, rec in pairs(DeptVehicleRegistry) do
@@ -292,7 +314,7 @@ Framework.CreateCallback("plt_departments:server:GetDeptVehicles", function(src,
     end
 
     table.sort(out, function(a, b) return tostring(a.label or '') < tostring(b.label or '') end)
-    cb(out)
+    cb({ vehicles = out, garage = garage })
 end)
 
 RegisterNetEvent("plt_departments:server:ReturnDeptVehicle", function(netId)
@@ -306,6 +328,11 @@ RegisterNetEvent("plt_departments:server:ReturnDeptVehicle", function(netId)
     local member = getMemberRecord(src)
     if not member or tostring(member.dept) ~= tostring(rec.deptId) then return end
     if not hasBossAccess(src) then return end
+
+    if PendingRespawns[netId] then
+        Framework.Notify(src, 'This vehicle is already being respawned.', 'error')
+        return
+    end
 
     local entity = NetworkGetEntityFromNetworkId(netId)
     if entity and entity ~= 0 then
@@ -334,23 +361,30 @@ RegisterNetEvent("plt_departments:server:RespawnDeptVehicles", function()
     local deptId = member.dept
     local seconds = respawnSeconds()
 
-    notifyDeptMembers(deptId,
-        ('Department vehicles will respawn in %d seconds. Please return them to the garage.'):format(seconds),
-        'inform')
+    gcRegistry()
+
+    local netIds = {}
+    for netId, rec in pairs(DeptVehicleRegistry) do
+        if tostring(rec.deptId) == tostring(deptId) then
+            table.insert(netIds, netId)
+            PendingRespawns[netId] = true
+        end
+    end
+
+    local warnMsg = ('Department vehicles will respawn in %d seconds. Please return them to the garage.'):format(seconds)
+    notifyDeptMembers(deptId, warnMsg, 'inform')
 
     CreateThread(function()
-        Wait(seconds * 1000)
-        gcRegistry()
+        -- second warning halfway through the countdown
+        Wait(math.floor(seconds * 1000 / 2))
+        notifyDeptMembers(deptId, warnMsg, 'inform')
 
-        local netIds = {}
-        for netId, rec in pairs(DeptVehicleRegistry) do
-            if tostring(rec.deptId) == tostring(deptId) then
-                table.insert(netIds, netId)
-            end
-        end
+        Wait(seconds * 1000 - math.floor(seconds * 1000 / 2))
+        gcRegistry()
 
         local removed, skipped = 0, 0
         for _, netId in ipairs(netIds) do
+            PendingRespawns[netId] = nil
             local entity = NetworkGetEntityFromNetworkId(netId)
             if entity and entity ~= 0 then
                 if isVehicleOccupied(entity) then
@@ -371,5 +405,63 @@ RegisterNetEvent("plt_departments:server:RespawnDeptVehicles", function()
         end
         msg = msg .. ').'
         notifyDeptMembers(deptId, msg, 'success')
+    end)
+end)
+
+-- Single vehicle respawn: warns every online member of the department
+-- twice (start + halfway) with the vehicle label and plate, then returns
+-- the vehicle after the countdown. Occupied vehicles are never touched.
+RegisterNetEvent("plt_departments:server:RespawnDeptVehicle", function(netId)
+    local src = source
+    netId = tonumber(netId)
+    if not netId then return end
+
+    local rec = DeptVehicleRegistry[netId]
+    if not rec then return end
+
+    local member = getMemberRecord(src)
+    if not member or tostring(member.dept) ~= tostring(rec.deptId) then return end
+    if not hasBossAccess(src) then return end
+
+    if PendingRespawns[netId] then
+        Framework.Notify(src, 'This vehicle is already being respawned.', 'error')
+        return
+    end
+
+    local entity = NetworkGetEntityFromNetworkId(netId)
+    if entity and entity ~= 0 and isVehicleOccupied(entity) then
+        Framework.Notify(src, 'This vehicle is occupied and cannot be respawned.', 'error')
+        return
+    end
+
+    local deptId  = rec.deptId
+    local seconds = respawnSeconds()
+    local label   = tostring(rec.label or rec.model or 'Vehicle')
+    local plate   = (rec.plate and rec.plate ~= '') and tostring(rec.plate) or tostring(rec.model or 'vehicle')
+    local warnMsg = ('Vehicle %s (%s) will respawn in %d seconds.'):format(label, plate, seconds)
+
+    PendingRespawns[netId] = true
+    notifyDeptMembers(deptId, warnMsg, 'inform')
+
+    CreateThread(function()
+        -- second warning halfway through the countdown
+        Wait(math.floor(seconds * 1000 / 2))
+        notifyDeptMembers(deptId, warnMsg, 'inform')
+
+        Wait(seconds * 1000 - math.floor(seconds * 1000 / 2))
+        PendingRespawns[netId] = nil
+
+        local ent = NetworkGetEntityFromNetworkId(netId)
+        if ent and ent ~= 0 then
+            if isVehicleOccupied(ent) then
+                Framework.Notify(src, 'Vehicle became occupied - respawn cancelled.', 'error')
+            else
+                DeleteEntity(ent)
+                DeptVehicleRegistry[netId] = nil
+                notifyDeptMembers(deptId, ('Vehicle %s (%s) respawned.'):format(label, plate), 'success')
+            end
+        else
+            DeptVehicleRegistry[netId] = nil
+        end
     end)
 end)

@@ -1029,7 +1029,7 @@ AddEventHandler("plt_departments:client:UpdateOfficerBlips", function(officerLis
                 SetBlipScale(blip, 0.7)
                 SetBlipAsShortRange(blip, false)
                 BeginTextCommandSetBlipName("STRING")
-                AddTextComponentString(officer.name)
+                AddTextComponentString(officer.name or "Officer")
                 EndTextCommandSetBlipName(blip)
                 officerBlips[idKey] = blip
             else

@@ -1448,47 +1448,80 @@ AddEventHandler("plt_departments:server:sendDepartmentMail", function(payload)
 end)
 
 CreateThread(function()
-    local blipColorMap = {}
     while true do
         Wait(2000)
         if dataLoaded then
-            local onDutyBlips    = {}
-            local onDutyPlayers  = {}
-
+            -- Per-department duty blip settings (from the department
+            -- nodes in /managedepts): on/off, colour and which other
+            -- departments may see this department's on-duty members.
+            -- Own-department members always see each other (when on).
+            local deptSettings = {}
             if DepartmentData and DepartmentData.nodes then
-                if PLTServerNodes and PLTServerNodes.GetDepartmentBlipColorMap then
-                    blipColorMap = PLTServerNodes.GetDepartmentBlipColorMap(DepartmentData)
+                for _, node in ipairs(DepartmentData.nodes) do
+                    if node.type == 'department' then
+                        local visibleTo = {}
+                        if type(node.officerBlipVisibleTo) == 'table' then
+                            for _, vid in ipairs(node.officerBlipVisibleTo) do
+                                visibleTo[tostring(vid)] = true
+                            end
+                        end
+                        deptSettings[tostring(node.id)] = {
+                            enabled   = node.officerBlipsEnabled ~= false,
+                            color     = tonumber(node.officerBlipColor) or 1,
+                            visibleTo = visibleTo,
+                        }
+                    end
                 end
             end
 
+            -- every on-duty member whose department has blips enabled
+            local targets = {}
             for _, rawId in ipairs(GetPlayers()) do
                 local serverId = tonumber(rawId)
-                local player   = Framework.GetPlayer(serverId)
-                if player then
-                    local citizenId   = player.citizenid
-                    local memberEntry = MemberData[citizenId]
-                    if memberEntry and memberEntry.onDuty and memberEntry.dept ~= "none" then
-                        local ped = GetPlayerPed(serverId)
-                        if DoesEntityExist(ped) then
-                            local coords  = GetEntityCoords(ped)
-                            local deptKey = tostring(memberEntry.dept)
-                            local color   = blipColorMap[deptKey] or 1
-                            table.insert(onDutyBlips, {
-                                source = serverId,
-                                coords = coords,
-                                name   = player.name or "Officer",
-                                dept   = deptKey,
-                                color  = color,
-                            })
-                            table.insert(onDutyPlayers, serverId)
+                local player   = serverId and Framework.GetPlayer(serverId)
+                if player and player.citizenid then
+                    local memberEntry = MemberData[player.citizenid]
+                    if memberEntry and memberEntry.onDuty and memberEntry.dept and memberEntry.dept ~= 'none' then
+                        local settings = deptSettings[tostring(memberEntry.dept)]
+                        if settings and settings.enabled then
+                            local ped = GetPlayerPed(serverId)
+                            if ped and ped ~= 0 and DoesEntityExist(ped) then
+                                table.insert(targets, {
+                                    source = serverId,
+                                    dept   = tostring(memberEntry.dept),
+                                    coords = GetEntityCoords(ped),
+                                    name   = player.name or 'Officer',
+                                    color  = settings.color,
+                                })
+                            end
                         end
                     end
                 end
             end
 
-            if #onDutyPlayers > 0 then
-                for _, serverId in ipairs(onDutyPlayers) do
-                    TriggerClientEvent("plt_departments:client:UpdateOfficerBlips", serverId, onDutyBlips)
+            -- send every player the list they are allowed to see
+            -- (off-duty / non-member players get an empty list so any
+            -- blips they had are removed on their client)
+            for _, rawId in ipairs(GetPlayers()) do
+                local viewerId     = tonumber(rawId)
+                local viewerPlayer = viewerId and Framework.GetPlayer(viewerId)
+                local viewerMember = viewerPlayer and viewerPlayer.citizenid and MemberData[viewerPlayer.citizenid]
+                local visible      = {}
+
+                if viewerMember and viewerMember.onDuty and viewerMember.dept and viewerMember.dept ~= 'none' then
+                    local viewerDept = tostring(viewerMember.dept)
+                    for _, target in ipairs(targets) do
+                        if target.source ~= viewerId then
+                            local settings = deptSettings[target.dept]
+                            if settings and (target.dept == viewerDept or settings.visibleTo[viewerDept]) then
+                                table.insert(visible, target)
+                            end
+                        end
+                    end
+                end
+
+                if viewerId then
+                    TriggerClientEvent('plt_departments:client:UpdateOfficerBlips', viewerId, visible)
                 end
             end
         end

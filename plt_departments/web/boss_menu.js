@@ -1855,30 +1855,57 @@ window.renderVehiclesApp = function(showLoader = true, targetId = null) {
     if (!content) return;
 
     const deptLabel = window.pltBossCurrentDept().label;
-
     if (showLoader) setTranslatedHTML(content, `<div class="mac-loader"></div>`);
 
-    window.pltBossNuiFetch('getDeptVehicles', {}).then(function(list) {
-        if (!Array.isArray(list)) list = [];
+    window.pltBossNuiFetch('getDeptVehicles', {}).then(function(data) {
+        const list = (data && Array.isArray(data.vehicles)) ? data.vehicles : (Array.isArray(data) ? data : []);
+        const garage = (data && Array.isArray(data.garage)) ? data.garage : [];
 
-        const rows = list.map(function(v) {
+        const cell = 'padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);';
+        const head = 'text-align:left;padding:6px 8px;';
+
+        const outRows = list.map(function(v) {
             const pos = (v.x !== undefined && v.x !== null)
                 ? `${Math.round(v.x)}, ${Math.round(v.y)}, ${Math.round(v.z)}`
                 : '-';
             const status = v.occupied
                 ? `<span style="color:#ff3b30;font-weight:700;">${window.T('vehicle_occupied')}</span>`
                 : `<span style="color:#30d158;font-weight:700;">${window.T('vehicle_out')}</span>`;
-            const btn = v.occupied
-                ? `<button disabled style="opacity:.45;cursor:not-allowed;padding:5px 10px;">${window.T('return_vehicle')}</button>`
-                : `<button onclick="window.returnDeptVehicle(${v.netId})" style="padding:5px 10px;">${window.T('return_vehicle')}</button>`;
+            const btnStyle = v.occupied
+                ? 'disabled style="opacity:.45;cursor:not-allowed;padding:5px 10px;"'
+                : 'style="padding:5px 10px;"';
             return `<tr>
-                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${v.label || ''}</td>
-                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${v.model || ''}</td>
-                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${v.plate || '-'}</td>
-                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${v.ownerName || '-'}</td>
-                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${pos}</td>
-                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${status}</td>
-                <td style="padding:6px 8px;border-bottom:1px solid rgba(128,128,128,.25);">${btn}</td>
+                <td style="${cell}">${v.label || ''}</td>
+                <td style="${cell}">${v.model || ''}</td>
+                <td style="${cell}">${v.plate || '-'}</td>
+                <td style="${cell}">${v.ownerName || '-'}</td>
+                <td style="${cell}">${pos}</td>
+                <td style="${cell}">${status}</td>
+                <td style="${cell}"><button ${btnStyle} onclick="window.respawnDeptVehicle(${v.netId})">${window.T('respawn_vehicle')}</button></td>
+                <td style="${cell}"><button ${btnStyle} onclick="window.returnDeptVehicle(${v.netId})">${window.T('return_vehicle')}</button></td>
+            </tr>`;
+        }).join('');
+
+        const garageRows = garage.map(function(g) {
+            const limit = g.limit || 0;
+            const out = g.outCount || 0;
+            const inside = limit > 0 ? Math.max(0, limit - out) : null;
+            let badge;
+            if (out === 0) {
+                badge = `<span style="color:#30d158;font-weight:700;">${window.T('vehicle_inside_badge')}</span>`;
+            } else if (limit > 0 && inside === 0) {
+                badge = `<span style="color:#ff3b30;font-weight:700;">${window.T('all_out_badge')}</span>`;
+            } else {
+                badge = `<span style="color:#ff9f0a;font-weight:700;">${inside === null ? (out + ' OUT') : (inside + ' IN · ' + out + ' OUT')}</span>`;
+            }
+            return `<tr>
+                <td style="${cell}">${g.label || ''}</td>
+                <td style="${cell}">${g.model || ''}</td>
+                <td style="${cell}">${g.minGrade !== undefined && g.minGrade !== null ? g.minGrade : 0}</td>
+                <td style="${cell}">${limit > 0 ? limit : window.T('unlimited')}</td>
+                <td style="${cell}">${inside === null ? '-' : inside}</td>
+                <td style="${cell}">${out}</td>
+                <td style="${cell}">${badge}</td>
             </tr>`;
         }).join('');
 
@@ -1888,20 +1915,35 @@ window.renderVehiclesApp = function(showLoader = true, targetId = null) {
                 <div style="opacity:.65;font-size:12px;margin-bottom:12px;">${window.T('vehicles_respawn_hint')}</div>
                 <div style="display:flex;gap:8px;margin-bottom:14px;">
                     <button onclick="window.respawnAllDeptVehicles()" style="padding:7px 12px;">${window.T('respawn_all_vehicles')}</button>
-                    <button onclick="window.renderVehiclesApp(true)" style="padding:7px 12px;">Refresh</button>
+                    <button onclick="window.renderVehiclesApp(true)" style="padding:7px 12px;">${window.T('refresh')}</button>
                 </div>
+                <h4 style="margin:14px 0 6px;">${window.T('vehicles_out_now')} (${list.length})</h4>
                 ${list.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px;">
                     <thead><tr>
-                        <th style="text-align:left;padding:6px 8px;">${window.T('vehicle_label')}</th>
-                        <th style="text-align:left;padding:6px 8px;">${window.T('spawn_code')}</th>
-                        <th style="text-align:left;padding:6px 8px;">${window.T('vehicle_plate')}</th>
-                        <th style="text-align:left;padding:6px 8px;">${window.T('vehicle_owner')}</th>
-                        <th style="text-align:left;padding:6px 8px;">${window.T('world_position')}</th>
-                        <th style="text-align:left;padding:6px 8px;"></th>
-                        <th style="text-align:left;padding:6px 8px;"></th>
+                        <th style="${head}">${window.T('vehicle_label')}</th>
+                        <th style="${head}">${window.T('spawn_code')}</th>
+                        <th style="${head}">${window.T('vehicle_plate')}</th>
+                        <th style="${head}">${window.T('vehicle_owner')}</th>
+                        <th style="${head}">${window.T('world_position')}</th>
+                        <th style="${head}"></th>
+                        <th style="${head}"></th>
+                        <th style="${head}"></th>
                     </tr></thead>
-                    <tbody>${rows}</tbody>
+                    <tbody>${outRows}</tbody>
                 </table>` : `<div>${window.T('no_vehicles_out')}</div>`}
+                <h4 style="margin:18px 0 6px;">${window.T('vehicles_in_garage')}</h4>
+                ${garage.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px;">
+                    <thead><tr>
+                        <th style="${head}">${window.T('vehicle_label')}</th>
+                        <th style="${head}">${window.T('spawn_code')}</th>
+                        <th style="${head}">${window.T('min_grade')}</th>
+                        <th style="${head}">${window.T('vehicle_limit')}</th>
+                        <th style="${head}">${window.T('vehicle_inside_badge')}</th>
+                        <th style="${head}">${window.T('vehicle_out')}</th>
+                        <th style="${head}"></th>
+                    </tr></thead>
+                    <tbody>${garageRows}</tbody>
+                </table>` : `<div>${window.T('no_vehicles_configured')}</div>`}
             </div>
         `);
     }).catch(function() {});
@@ -1910,6 +1952,12 @@ window.renderVehiclesApp = function(showLoader = true, targetId = null) {
 window.returnDeptVehicle = function(netId) {
     window.pltBossNuiFetch('returnDeptVehicle', { netId: netId }).then(function() {
         setTimeout(function() { window.renderVehiclesApp(true); }, 700);
+    }).catch(function() {});
+};
+
+window.respawnDeptVehicle = function(netId) {
+    window.pltBossNuiFetch('respawnDeptVehicle', { netId: netId }).then(function() {
+        setTimeout(function() { window.renderVehiclesApp(true); }, 11500);
     }).catch(function() {});
 };
 
