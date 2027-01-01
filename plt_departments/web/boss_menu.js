@@ -122,6 +122,48 @@ window.pltNormalizeNodeId = function(value) {
     return String(value);
 };
 
+// --- Per-department helpers for the boss menu ---
+// Every list in the boss menu (roster, records, finances, intranet)
+// is scoped to the department the player opened the boss menu for.
+window.pltBossNormJobKey = function(value) {
+    const v = String(value ?? '').trim().toLowerCase();
+    const aliases = { lspd: 'police', bcso: 'offsheriff', sheriff: 'offsheriff',
+        ems: 'ambulance', medical: 'ambulance', hospital: 'ambulance' };
+    return aliases[v] || v;
+};
+
+window.pltBossCurrentDept = function() {
+    const raw = String(window.currentJobName ?? '');
+    let node = null;
+    if (window.currentDeptData && Array.isArray(window.currentDeptData.nodes)) {
+        node = window.currentDeptData.nodes.find(n => String(n.id) === raw) || null;
+        if (!node && window.pltResolveDepartmentForNode) {
+            const resolvedId = window.pltResolveDepartmentForNode(raw);
+            if (resolvedId) {
+                node = window.currentDeptData.nodes.find(n => String(n.id) === String(resolvedId)) || null;
+            }
+        }
+    }
+    const deptId = node ? String(node.id) : raw;
+    const jobKey = String((node && node.frameworkJob) || deptId || '').toLowerCase();
+    return {
+        id: deptId,
+        jobKey: jobKey,
+        label: (node && node.label) || deptId || 'Department',
+        node: node
+    };
+};
+
+window.pltBossPlayerInCurrentDept = function(p) {
+    if (!p) return false;
+    const cur = window.pltBossCurrentDept();
+    const pj = String(p.jobName ?? '');
+    if (pj !== '' && pj === cur.id) return true;
+    const normP = window.pltBossNormJobKey(pj);
+    if (normP === '') return false;
+    return normP === window.pltBossNormJobKey(cur.jobKey);
+};
+
 window.pltGetNodeById = function(nodeId) {
     if (!window.currentDeptData || !Array.isArray(window.currentDeptData.nodes)) return null;
     const searchId = window.pltNormalizeNodeId(nodeId);
@@ -193,22 +235,14 @@ window.pltResolveDepartmentForNode = function(nodeId) {
 
         if (showLoader) setTranslatedHTML(content, `<div class="mac-loader"></div>`);
         
-        let deptLabel = "Department";
-        if (window.currentDeptData && window.currentDeptData.nodes) {
-            const jid = String(window.currentJobName ?? '');
-            const node = window.currentDeptData.nodes.find(n => String(n.id) === jid);
-            if (node) deptLabel = node.label;
-        }
+        const deptLabel = window.pltBossCurrentDept().label;
 
         const deptKey = String(window.currentJobName ?? '');
 
         window.pltBossNuiGetPlayers().then(function(players) {
             if (myGen !== deptRosterGen) return;
             if (!Array.isArray(players)) players = [];
-            const deptMembers = players.filter(p => {
-                if (p.cid && p.cid.startsWith('FAKE_')) return true;
-                return String(p.jobName ?? '') === deptKey;
-            });
+            const deptMembers = players.filter(p => window.pltBossPlayerInCurrentDept(p));
             const list = deptMembers.map(p => {
             // Ensure medals and divisions are arrays
             const medals = Array.isArray(p.medals) ? p.medals : (typeof p.medals === 'object' ? Object.values(p.medals) : []);
@@ -837,13 +871,15 @@ window.renderSafariApp = function(page, subPage = 'dashboard', targetId = null) 
             `;
         }
 
+        const intranetDeptLabel = window.pltEscapeHtml(String(window.pltBossCurrentDept().label || 'DEPARTMENT').toUpperCase());
+
         innerHTML = `
             <div class="intranet-portal">
                 <div class="portal-header">
                     <div class="portal-logo">
                         <i class="fas fa-shield-halved"></i>
                         <div class="logo-text">
-                            <span class="dept-name">LOS SANTOS POLICE DEPARTMENT</span>
+                            <span class="dept-name">${intranetDeptLabel}</span>
                             <span class="dept-tag">INTERNAL SERVICES PORTAL</span>
                         </div>
                     </div>
@@ -1408,10 +1444,27 @@ window.renderMailApp = function(selectedMailId = null) {
                 frameworkJob: node.id
             }))
             : []);
-    const recipientDepartments = allDepartments.filter((node) => String(node.id) !== String(window.currentJobName));
+    const recipientMap = new Map();
+    allDepartments.forEach((dept) => {
+        if (dept && dept.id !== undefined && dept.id !== null) recipientMap.set(String(dept.id), dept);
+    });
+    if (window.currentDeptData && Array.isArray(window.currentDeptData.nodes)) {
+        window.currentDeptData.nodes.filter((node) => node.type === 'department').forEach((node) => {
+            const key = String(node.id);
+            if (!recipientMap.has(key)) {
+                recipientMap.set(key, { id: node.id, label: node.label || node.id, frameworkJob: node.frameworkJob || node.id });
+            }
+        });
+    }
+    const currentDeptIdStr = String((window.pltBossCurrentDept && window.pltBossCurrentDept().id) || window.currentJobName || '');
+    const recipientDepartments = Array.from(recipientMap.values())
+        .filter((node) => String(node.id) !== currentDeptIdStr && String(node.id) !== String(window.currentJobName));
     const deptLabelMap = {};
     allDepartments.forEach((dept) => {
         deptLabelMap[String(dept.id)] = dept.label || dept.id;
+    });
+    recipientMap.forEach((dept) => {
+        if (!deptLabelMap[String(dept.id)]) deptLabelMap[String(dept.id)] = dept.label || dept.id;
     });
     const getDeptLabel = function(deptId) {
         return deptLabelMap[String(deptId)] || deptId || 'Unknown';
@@ -1802,10 +1855,7 @@ window.renderFinancesApp = function(tab, showLoader = true, targetId = null) {
     window.pltBossNuiGetPlayers().then(function(players) {
         if (!Array.isArray(players)) players = [];
         
-        const deptMembers = players.filter(p => {
-            if (p.cid && p.cid.startsWith('FAKE_')) return true;
-            return String(p.jobName ?? '') === String(window.currentJobName ?? '');
-        });
+        const deptMembers = players.filter(p => window.pltBossPlayerInCurrentDept(p));
         
         // Find Rank Data for current department (Search all links)
         let rankNode = null;
@@ -2553,6 +2603,7 @@ window.renderMembersApp = function(tab, showLoader = true, targetId = null) {
         let innerContent = '';
         
         if (tab === 'main') {
+            players = players.filter(p => window.pltBossPlayerInCurrentDept(p));
             const list = players.map(p => {
                 // Get member rating
                 const memberData = (window.syncedMembers && window.syncedMembers[p.cid]) || {};
