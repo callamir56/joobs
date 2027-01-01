@@ -202,11 +202,34 @@ RegisterNetEvent("plt_departments:server:RespondToMedicRequest", function(reques
             return
         end
 
+        if st.assignedMedic and st.assignedMedic ~= medicId then
+            Framework.Notify(medicId, "Another medic already accepted this request.", "error")
+            TriggerClientEvent("plt_departments:client:MedicRequestUpdate", medicId,
+                { requesterId = requesterId, status = "cancelled" })
+            return
+        end
+
+        -- A medic can only handle one accepted request at a time.
+        for pid, pst in pairs(DeathStates) do
+            if pid ~= requesterId and pst.assignedMedic == medicId then
+                Framework.Notify(medicId, "You already have an active medic request. Revive or cancel it before accepting another.", "error")
+                return
+            end
+        end
+
         st.assignedMedic = medicId
         broadcastMedicRequestUpdate(requesterId, "accepted")
         Framework.Notify(medicId, "You accepted the medic request. Follow the blip.", "success")
         Framework.Notify(requesterId, "A medic accepted your request and is coming.", "success")
     else
+        local st = DeathStates[requesterId]
+        if st and st.assignedMedic == medicId then
+            -- The assigned medic cancels: free the request for others.
+            st.assignedMedic = nil
+            broadcastMedicRequestUpdate(requesterId, "pending")
+            Framework.Notify(medicId, "Medic request cancelled.", "inform")
+            return
+        end
         -- Decline only dismisses the request for this medic; other
         -- medics can still accept it.
         TriggerClientEvent("plt_departments:client:MedicRequestUpdate", medicId,
@@ -241,6 +264,11 @@ RegisterNetEvent("plt_departments:server:RequestRespawn", function()
     end
 
     local spawn = cfg.HospitalSpawn or { x = -449.3, y = -341.1, z = 34.6, h = 269.0 }
+
+    -- Any remaining medic request for this player is cancelled.
+    if st.requested or st.assignedMedic then
+        broadcastMedicRequestUpdate(src, "cancelled")
+    end
 
     DeathStates[src] = nil
     TriggerClientEvent("plt_departments:client:DeathRespawn", src, spawn)
@@ -314,6 +342,15 @@ AddEventHandler("playerDropped", function()
         broadcastMedicRequestUpdate(src, "cancelled")
         DeathStates[src] = nil
     end
+
+    -- If the dropped player was a medic with an accepted request,
+    -- free that request so another medic can take it.
+    for pid, pst in pairs(DeathStates) do
+        if pst.assignedMedic == src then
+            pst.assignedMedic = nil
+            broadcastMedicRequestUpdate(pid, "pending")
+        end
+    end
 end)
 
 -- ============================================================
@@ -386,3 +423,57 @@ RegisterNetEvent("plt_departments:server:DoctorTreatment", function(nodeId)
     TriggerClientEvent("plt_departments:client:DoctorHealMe", src)
     Framework.Notify(src, "The doctor treated you for $" .. price .. ".", "success")
 end)
+
+-- ============================================================
+-- /revive command (admins)
+--   /revive             -> revive yourself
+--   /revive [targetId]  -> revive that player
+-- Permission: ACE "plt_departments.revive" (the server console is
+-- always allowed). Add to server.cfg:
+--   add_ace group.admin plt_departments.revive allow
+-- Reviving a patient also cancels their medic requests everywhere.
+-- ============================================================
+
+RegisterCommand("revive", function(src, args)
+    if not deathEnabled() then return end
+
+    local cfg = deathCfg()
+    if cfg.ReviveCommandEnabled == false then return end
+
+    local permission = cfg.RevivePermission or "plt_departments.revive"
+    if src ~= 0 and not IsPlayerAceAllowed(src, permission) then
+        Framework.Notify(src, "You don't have permission to use /revive.", "error")
+        return
+    end
+
+    local targetId = tonumber(args[1]) or src
+    if not targetId or targetId == 0 then
+        if src ~= 0 then Framework.Notify(src, "Usage: /revive [targetId]", "error") end
+        return
+    end
+
+    local targetPed = GetPlayerPed(targetId)
+    if not targetPed or targetPed == 0 then
+        if src ~= 0 then Framework.Notify(src, "Player not found.", "error") end
+        return
+    end
+
+    -- Clears the death state and broadcasts "revived", which cancels
+    -- the patient's medic requests for every medic.
+    PLTDeath_OnRevived(targetId)
+
+    local externalEvent = (Config.Medical or {}).UseExternalReviveEvent
+    if externalEvent and externalEvent ~= "" then
+        TriggerClientEvent(externalEvent, targetId, src)
+    else
+        TriggerClientEvent("plt_departments:client:MedicReviveMe", targetId, src)
+    end
+    TriggerClientEvent("plt_departments:client:DeathState", targetId, { state = "none" })
+
+    if targetId ~= src then
+        Framework.Notify(src, ("Revived player %d."):format(targetId), "success")
+        Framework.Notify(targetId, "An admin revived you.", "success")
+    else
+        Framework.Notify(src, "You revived yourself.", "success")
+    end
+end, false)

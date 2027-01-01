@@ -755,6 +755,7 @@
             <div class="officer-menu-tabs-wrapper">
                 <div class="officer-menu-tabs">
                     <div class="tab active" data-cat="interaction" title="Interaction"><i class="fas fa-hand-pointer"></i></div>
+                    <div class="tab" data-cat="requests" title="Medic Requests" style="position: relative;"><i class="fas fa-kit-medical"></i><span id="medic-requests-badge" class="medic-requests-badge hidden">0</span></div>
                     <div class="tab" data-cat="radio" title="Radio"><i class="fas fa-walkie-talkie"></i></div>
                     <div class="tab" data-cat="frequency" title="Frequency"><i class="fas fa-wave-square"></i></div>
                     <div class="tab" data-cat="objects" title="Objects"><i class="fas fa-cube"></i></div>
@@ -763,10 +764,6 @@
                 </div>
             </div>
 
-            <div id="medic-requests-bar" class="hidden">
-                <div class="medic-requests-title"><i class="fas fa-kit-medical"></i> <span data-translate="medic_requests">MEDIC REQUESTS</span></div>
-                <div id="medic-requests-list"></div>
-            </div>
 
             <div class="hexagon-container" id="hexagon-view">
                 <div class="hex-grid">
@@ -782,6 +779,11 @@
 
             <div class="radio-container hidden" id="radio-view">
                 <div class="radio-grid" id="radio-grid-content"></div>
+            </div>
+
+            <div class="requests-container hidden" id="requests-view">
+                <div class="medic-requests-title"><i class="fas fa-kit-medical"></i> <span data-translate="medic_requests">MEDIC REQUESTS</span></div>
+                <div id="medic-requests-list"></div>
             </div>
 
             <div id="frequency-view" class="hidden">

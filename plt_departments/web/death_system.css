@@ -44,25 +44,77 @@
     color: rgba(255, 255, 255, 0.82);
 }
 
-/* Medic requests bar inside the F6 (officer) menu - EMS only */
-#medic-requests-bar {
-    margin: 0 18px 10px;
-    padding: 10px 12px;
+/* Medic requests section inside the F6 (officer) menu - EMS only */
+.requests-container {
+    margin: 0 18px 12px;
+    padding: 12px;
     background: rgba(220, 38, 38, 0.10);
     border: 1px solid rgba(220, 38, 38, 0.45);
     border-radius: 10px;
 }
 
-#medic-requests-bar.hidden {
+.requests-container.hidden {
     display: none !important;
 }
 
-#medic-requests-bar .medic-requests-title {
+.requests-container .medic-requests-title {
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 1.5px;
     color: #ff6b6b;
     margin-bottom: 8px;
+}
+
+/* The list scrolls inside its own box when there are many requests */
+#medic-requests-list {
+    max-height: 240px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+#medic-requests-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+#medic-requests-list::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 3px;
+}
+
+#medic-requests-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 107, 107, 0.55);
+    border-radius: 3px;
+}
+
+.medic-requests-badge {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    background: #dc2626;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 800;
+    min-width: 15px;
+    height: 15px;
+    line-height: 15px;
+    border-radius: 8px;
+    padding: 0 4px;
+    text-align: center;
+}
+
+.medic-requests-badge.hidden {
+    display: none !important;
+}
+
+.medic-req-empty {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.65);
+    padding: 12px 4px;
+    text-align: center;
+}
+
+.medic-req-actions {
+    white-space: nowrap;
 }
 
 .medic-req-item {

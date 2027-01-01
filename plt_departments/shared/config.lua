@@ -202,6 +202,9 @@ Config.Death = {
     DoctorPrice = 500,
     -- Max distance (metres) to the doctor ped node, server checked.
     DoctorDistance = 3.5,
+    -- /revive command (admins): permission is the ACE cfg.RevivePermission.
+    ReviveCommandEnabled = true,
+    RevivePermission = "plt_departments.revive",
 }
 
 -- Department vehicles: per-vehicle garage limit + boss menu respawn.
@@ -788,6 +791,8 @@ Config.Translations = {
         ["tab_objects"] = "Objects",
         ["tab_vehicles"] = "Vehicles",
         ["tab_poses"] = "Poses",
+        ["tab_requests"] = "Medic Requests",
+        ["no_medic_requests"] = "No medic requests right now.",
 
         ["alpr_settings"] = "ALPR SETTINGS",
         ["toggle_dispatch"] = "TOGGLE DISPATCH",

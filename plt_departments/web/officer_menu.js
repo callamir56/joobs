@@ -54,7 +54,9 @@ function normalizeOfficerTabs(tabs) {
 function applyOfficerTabVisibility() {
     document.querySelectorAll('.officer-menu-tabs .tab').forEach((tab) => {
         const category = tab.getAttribute('data-cat');
-        const isEnabled = window.officerMenuTabs[category] !== false;
+        const isEnabled = category === 'requests'
+            ? (window.officerDeptKind === 'medical')
+            : (window.officerMenuTabs[category] !== false);
         tab.style.display = isEnabled ? '' : 'none';
         if (!isEnabled) tab.classList.remove('active');
     });
@@ -256,12 +258,14 @@ document.querySelectorAll('.officer-menu-tabs .tab').forEach(tab => {
         const freqView = document.getElementById('frequency-view');
         const posesView = document.getElementById('poses-view');
         const alprSettingsView = document.getElementById('alpr-settings-view');
+        const requestsView = document.getElementById('requests-view');
         
         if (hexView) hexView.classList.add('hidden');
         if (radioView) radioView.classList.add('hidden');
         if (freqView) freqView.classList.add('hidden');
         if (posesView) posesView.classList.add('hidden');
         if (alprSettingsView) alprSettingsView.classList.add('hidden');
+        if (requestsView) requestsView.classList.add('hidden');
 
         if (category === 'radio') {
             radioView.classList.remove('hidden');
@@ -272,6 +276,9 @@ document.querySelectorAll('.officer-menu-tabs .tab').forEach(tab => {
         } else if (category === 'poses') {
             posesView.classList.remove('hidden');
             window.renderOfficerPosesGrid();
+        } else if (category === 'requests') {
+            if (requestsView) requestsView.classList.remove('hidden');
+            window.renderMedicRequests();
         } else {
             hexView.classList.remove('hidden');
             window.updateHexGrid(category);
@@ -519,24 +526,32 @@ window.renderOfficerPosesGrid = function() {
 window.medicRequests = window.medicRequests || [];
 
 window.renderMedicRequests = function() {
-    const bar = document.getElementById('medic-requests-bar');
     const list = document.getElementById('medic-requests-list');
-    if (!bar || !list) return;
+    const badge = document.getElementById('medic-requests-badge');
+    if (!list) return;
 
-    if (window.officerDeptKind !== 'medical' || !window.medicRequests || window.medicRequests.length === 0) {
-        bar.classList.add('hidden');
-        list.innerHTML = '';
+    const isMedical = window.officerDeptKind === 'medical';
+    const requests = (isMedical && Array.isArray(window.medicRequests)) ? window.medicRequests : [];
+
+    if (badge) {
+        const pending = requests.filter(function(r) { return r.status !== 'accepted'; }).length;
+        badge.innerText = pending;
+        badge.classList.toggle('hidden', pending === 0);
+    }
+
+    if (requests.length === 0) {
+        list.innerHTML = '<div class="medic-req-empty">' + window.T('no_medic_requests') + '</div>';
         return;
     }
 
-    bar.classList.remove('hidden');
-    list.innerHTML = window.medicRequests.map(function(r) {
+    list.innerHTML = requests.map(function(r) {
         const safeName = (r.name || 'Patient').toString().replace(/[<>"'&]/g, '');
         const btns = r.status === 'accepted'
-            ? '<span class="medic-req-accepted">ACCEPTED</span>'
+            ? '<span class="medic-req-accepted">ACCEPTED</span>' +
+              '<button class="medic-req-btn decline" onclick="window.respondMedicRequest(' + r.requesterId + ', false)">CANCEL</button>'
             : '<button class="medic-req-btn accept" onclick="window.respondMedicRequest(' + r.requesterId + ', true)">ACCEPT</button>' +
               '<button class="medic-req-btn decline" onclick="window.respondMedicRequest(' + r.requesterId + ', false)">DECLINE</button>';
-        return '<div class="medic-req-item"><span class="medic-req-name"><i class="fas fa-kit-medical"></i>' + safeName + '</span>' + btns + '</div>';
+        return '<div class="medic-req-item"><span class="medic-req-name"><i class="fas fa-kit-medical"></i>' + safeName + '</span><span class="medic-req-actions">' + btns + '</span></div>';
     }).join('');
 };
 
