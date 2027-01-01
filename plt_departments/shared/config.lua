@@ -207,6 +207,21 @@ Config.Death = {
     RevivePermission = "plt_departments.revive",
 }
 
+-- Staff groups that may use /revive (matched against the framework
+-- permission/group of the player and ACE group principals).
+-- Config.Death.ReviveGroups, when set, overrides this list.
+Config.AllowAa = {
+    "helper",
+    "seniorhelper",
+    "headhelper",
+    "admin",
+    "senioradmin",
+    "headadmin",
+    "developer",
+    "management",
+    "gamemaster",
+}
+
 -- Department vehicles: per-vehicle garage limit + boss menu respawn.
 Config.DeptVehicles = {
     -- Seconds between the boss pressing "respawn" and the vehicles

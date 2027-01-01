@@ -434,14 +434,46 @@ end)
 -- Reviving a patient also cancels their medic requests everywhere.
 -- ============================================================
 
+-- /revive access: the ACE permission, or membership of one of the
+-- staff groups in Config.AllowAa (Config.Death.ReviveGroups wins
+-- when set). The server console (src 0) is always allowed.
+local function playerHasReviveAccess(src)
+    if src == 0 then return true end
+
+    local cfg = deathCfg()
+    local permission = cfg.RevivePermission or "plt_departments.revive"
+    if IsPlayerAceAllowed(src, permission) then return true end
+
+    local groups = cfg.ReviveGroups or Config.AllowAa or {}
+    if type(groups) ~= "table" then return false end
+
+    local player = Framework.GetPlayer(src)
+    for _, groupName in ipairs(groups) do
+        local g = tostring(groupName)
+        -- framework permission/group of the player
+        if player and (player.permission == g or player.group == g) then
+            return true
+        end
+        -- framework permission helper (ESX group / QBCore permission)
+        if Framework.HasPermission and Framework.HasPermission(src, g) then
+            return true
+        end
+        -- ACE group principal, e.g. add_ace group.admin ...
+        if IsPlayerAceAllowed(src, "group." .. g) then
+            return true
+        end
+    end
+
+    return false
+end
+
 RegisterCommand("revive", function(src, args)
     if not deathEnabled() then return end
 
     local cfg = deathCfg()
     if cfg.ReviveCommandEnabled == false then return end
 
-    local permission = cfg.RevivePermission or "plt_departments.revive"
-    if src ~= 0 and not IsPlayerAceAllowed(src, permission) then
+    if src ~= 0 and not playerHasReviveAccess(src) then
         Framework.Notify(src, "You don't have permission to use /revive.", "error")
         return
     end
