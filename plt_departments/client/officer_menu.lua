@@ -102,9 +102,39 @@ function GetGameClockString()
 end
 
 function IsPlayerOfficer()
-    -- Membership comes from the server-curated MemberData record
-    -- (strict citizenid match; purged for non-department jobs)
-    return LocalPlayerJob and LocalPlayerJob.dept ~= "none"
+    -- Department membership (any department, incl. EMS). Used as the F6
+    -- gate: non-members get NOTHING - no menu, no notification.
+    -- The current framework job is validated too, so a stale MemberData
+    -- record can never open the menu for a civilian job player.
+    local dept = LocalPlayerJob and LocalPlayerJob.dept
+    if not dept or dept == "none" then return false end
+
+    if PLTHasDepartmentNodes and PLTResolveDeptIdFromFrameworkJob then
+        if PLTHasDepartmentNodes() then
+            local pd = Framework and Framework.GetPlayerData and Framework.GetPlayerData()
+            local jobName = pd and pd.job and pd.job.name and tostring(pd.job.name) or ""
+            if jobName ~= "" and not PLTResolveDeptIdFromFrameworkJob(jobName) then
+                return false
+            end
+        end
+    end
+
+    return true
+end
+
+function IsLawOfficer()
+    -- Law-enforcement departments only (police / sheriff / ...).
+    -- EMS members are department members, but must NOT get cuff/search/
+    -- fine/jail/seize actions.
+    if not IsPlayerOfficer() then return false end
+    local kind = PLTGetLocalDeptKind and PLTGetLocalDeptKind() or "law"
+    return kind ~= "medical"
+end
+
+function IsMedicalPlayer()
+    if not IsPlayerOfficer() then return false end
+    local kind = PLTGetLocalDeptKind and PLTGetLocalDeptKind() or nil
+    return kind == "medical"
 end
 
 function IsLocalPlayerCuffed()
@@ -134,8 +164,9 @@ end
 
 function IsLocalPlayerDeptJob(playerData)
     -- Membership is decided by the server-curated MemberData record
-    -- (strict citizenid match; purged on login / job change)
-    return LocalPlayerJob ~= nil and LocalPlayerJob.dept ~= "none"
+    -- (strict citizenid match; purged on login / job change), validated
+    -- against the current framework job. Silent for non-members.
+    return IsPlayerOfficer()
 end
 
 function ResolveRankLabel(fallback)
@@ -318,6 +349,7 @@ function OpenOfficerMenu(playerData)
     rankLabel = ResolveRankLabel(rankLabel)
 
     local tabs = Config.OfficerMenuTabs or {}
+    local deptKind = (PLTGetLocalDeptKind and PLTGetLocalDeptKind()) or "law"
     local enabledTabs = {
         interaction = tabs.interaction ~= false,
         radio       = tabs.radio ~= false,
@@ -326,6 +358,11 @@ function OpenOfficerMenu(playerData)
         vehicles    = tabs.vehicles ~= false,
         poses       = tabs.poses ~= false,
     }
+    if deptKind == "medical" then
+        -- EMS menu: no police objects / vehicles (ALPR, seize, spikes...)
+        enabledTabs.objects = false
+        enabledTabs.vehicles = false
+    end
 
     local fakePlayers = (Config.ShowFakePlayers and Config.FakePlayers) or nil
 
@@ -341,6 +378,8 @@ function OpenOfficerMenu(playerData)
         animations  = Config.Animations,
         tabs        = enabledTabs,
         fakePlayers = fakePlayers,
+        deptKind    = deptKind,
+        jobName     = (playerData.job and playerData.job.name) or "",
     })
 end
 
@@ -361,7 +400,10 @@ function ToggleOfficerMenu(forceClose)
 end
 
 exports("isOfficerMenuOpen",    function() return isMenuOpen end)
-exports("OpenOfficerMenu",      function() if not isMenuOpen then OpenOfficerMenu() end end)
+exports("OpenOfficerMenu",      function() if not isMenuOpen and IsPlayerOfficer() then OpenOfficerMenu() end end)
+exports("IsMedicalPlayer",      function() return IsMedicalPlayer() end)
+exports("IsLawOfficer",         function() return IsLawOfficer() end)
+exports("GetDeptKind",          function() return (PLTGetLocalDeptKind and PLTGetLocalDeptKind()) or "none" end)
 exports("ToggleOfficerMenu",    function(v) ToggleOfficerMenu(v) end)
 exports("IsPlayerCuffed",       function() return IsLocalPlayerCuffed() end)
 
@@ -511,12 +553,30 @@ RegisterNUICallback("officerAction", function(data, cb)
     cb("ok")
 end)
 
+local MEDIC_ACTIONS = {
+    medic_revive = true, medic_heal_full = true, medic_heal_small = true,
+    medic_carry = true, medic_check = true,
+}
+
+local LAW_ACTIONS = {
+    cuff = true, search_person = true, escort = true, put_car = true,
+    out_car = true, fine = true, jail = true, check_plate = true,
+    unlock = true, seize = true, alpr_toggle = true, alpr_set_speed = true,
+    alpr_move = true, spawn_cone = true, spawn_barrier = true,
+    spawn_spikes = true, spawn_light = true,
+}
+
 function RequireOfficerPermission(action)
-    if not IsLocalPlayerDeptJob() then
-        -- Non-members: fail silently - no notification, nothing happens
-        return false
+    if MEDIC_ACTIONS[action] then
+        -- Medical actions: EMS only. Silent for everyone else.
+        return IsMedicalPlayer()
     end
-    return true
+    if LAW_ACTIONS[action] then
+        return IsLawOfficer()
+    end
+    -- Everything else (poses / radio codes...): any department member.
+    -- Non-members: fail silently - no notification, nothing happens
+    return IsPlayerOfficer()
 end
 
 function ExecuteOfficerCommand(action)
@@ -559,7 +619,189 @@ function IsTargetFacingAway(targetPed)
     return dot <= 0
 end
 
+local function LoadAnimDictTimeout(dict, timeoutMs)
+    RequestAnimDict(dict)
+    local waited = 0
+    while not HasAnimDictLoaded(dict) and waited < (timeoutMs or 2000) do
+        Wait(10)
+        waited = waited + 10
+    end
+    return HasAnimDictLoaded(dict)
+end
+
+local function PlayMedicKneelAnim()
+    local dict, clip = "amb@medic@standing@kneel@base", "standing"
+    if LoadAnimDictTimeout(dict, 2000) then
+        TaskPlayAnim(PlayerPedId(), dict, clip, 8.0, 8.0, -1, 49, 0, false, false, false)
+        return dict, clip
+    end
+    return nil, nil
+end
+
+local function ClearMedicAnim(dict, clip)
+    if dict and clip then
+        StopAnimTask(PlayerPedId(), dict, clip, 1.0)
+    end
+    ClearPedSecondaryTask(PlayerPedId())
+end
+
+local function GetMedicTarget(maxDist, forcedServerId)
+    if forcedServerId then
+        local sid = tonumber(forcedServerId)
+        local pi = sid and GetPlayerFromServerId(sid) or -1
+        if not sid or not pi or pi == -1 then
+            Notify("no_one_nearby", "error")
+            return nil, nil
+        end
+        local targetPed = GetPlayerPed(pi)
+        if targetPed == 0 then return nil, nil end
+        local dist = #(GetEntityCoords(PlayerPedId()) - GetEntityCoords(targetPed))
+        if dist >= (tonumber(maxDist) or 3.0) then
+            Notify("too_far_away", "error")
+            return nil, nil
+        end
+        return targetPed, sid
+    end
+    local pi = GetClosestPlayerChecked(maxDist)
+    if not pi then return nil, nil end
+    return GetPlayerPed(pi), GetPlayerServerId(pi)
+end
+
+local function ActionMedicRevive(forcedServerId)
+    local medCfg = Config.Medical or {}
+    local maxDist = tonumber(medCfg.ReviveDistance) or 3.5
+    local targetPed, targetId = GetMedicTarget(maxDist, forcedServerId)
+    if not targetPed then return end
+
+    if not IsEntityDead(targetPed) and GetEntityHealth(targetPed) > 0 then
+        Notify("patient_not_dead", "error")
+        return
+    end
+
+    CreateThread(function()
+        local dict, clip = PlayMedicKneelAnim()
+        local done = false
+        Framework.Progressbar("plt_medic_revive", T("medic_revive"), tonumber(medCfg.ReviveDuration) or 8000, false, true,
+            { disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true },
+            { animDict = dict or "amb@medic@standing@kneel@base", anim = clip or "standing", flags = 49 },
+            {}, {},
+            function()
+                done = true
+                ClearMedicAnim(dict, clip)
+                -- The server re-validates: EMS job, distance, target dead.
+                TriggerServerEvent("plt_departments:server:MedicRevive", targetId)
+            end,
+            function()
+                ClearMedicAnim(dict, clip)
+            end)
+        -- ESX progressbar stub has no cancel callback timing guarantees;
+        -- make sure the anim is never left running.
+        Wait((tonumber(medCfg.ReviveDuration) or 8000) + 500)
+        if not done then ClearMedicAnim(dict, clip) end
+    end)
+end
+
+local function ActionMedicHeal(mode, forcedServerId)
+    local medCfg = Config.Medical or {}
+    local maxDist = tonumber(medCfg.HealDistance) or 3.0
+    local targetPed, targetId = GetMedicTarget(maxDist, forcedServerId)
+    if not targetPed then return end
+
+    if IsEntityDead(targetPed) or GetEntityHealth(targetPed) <= 0 then
+        Notify("patient_dead", "error")
+        return
+    end
+    if GetEntityHealth(targetPed) >= GetPedMaxHealth(targetPed) then
+        Notify("patient_full_health", "error")
+        return
+    end
+
+    local duration = (mode == "full") and (tonumber(medCfg.HealDuration) or 5000)
+        or (tonumber(medCfg.SmallHealDuration) or 3000)
+
+    CreateThread(function()
+        local dict, clip = PlayMedicKneelAnim()
+        local done = false
+        Framework.Progressbar("plt_medic_heal", T(mode == "full" and "medic_heal_full" or "medic_heal_small"), duration, false, true,
+            { disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true },
+            { animDict = dict or "amb@medic@standing@kneel@base", anim = clip or "standing", flags = 49 },
+            {}, {},
+            function()
+                done = true
+                ClearMedicAnim(dict, clip)
+                TriggerServerEvent("plt_departments:server:MedicHeal", targetId, mode)
+            end,
+            function()
+                ClearMedicAnim(dict, clip)
+            end)
+        Wait(duration + 500)
+        if not done then ClearMedicAnim(dict, clip) end
+    end)
+end
+
+local medicCarryingId = nil
+local function ActionMedicCarry(forcedServerId)
+    local pi = nil
+    if forcedServerId then
+        local sid = tonumber(forcedServerId)
+        local idx = sid and GetPlayerFromServerId(sid) or -1
+        if sid and idx and idx ~= -1 and GetPlayerPed(idx) ~= 0 then
+            if #(GetEntityCoords(PlayerPedId()) - GetEntityCoords(GetPlayerPed(idx))) < 3.0 then
+                pi = idx
+            end
+        end
+        if not pi then
+            Notify("no_one_nearby", "error")
+            return
+        end
+    else
+        pi = GetClosestPlayerChecked(3.0)
+        if not pi then return end
+    end
+    local serverId = GetPlayerServerId(pi)
+
+    -- Toggle: using it again on the same person puts them down.
+    if medicCarryingId == serverId then
+        medicCarryingId = nil
+        StopEscortingPlayer(serverId, true)
+        return
+    end
+
+    medicCarryingId = serverId
+    StartEscortPed(GetPlayerPed(pi), pi)
+end
+
+local function ActionMedicCheck(forcedServerId)
+    local pi, dist = Framework.GetClosestPlayer()
+    if forcedServerId then
+        local sid = tonumber(forcedServerId)
+        local idx = sid and GetPlayerFromServerId(sid) or -1
+        if sid and idx and idx ~= -1 and GetPlayerPed(idx) ~= 0 then
+            pi = idx
+            dist = #(GetEntityCoords(PlayerPedId()) - GetEntityCoords(GetPlayerPed(idx)))
+        end
+    end
+    if pi == -1 or dist >= 3.0 then
+        Notify("no_one_nearby", "error")
+        return
+    end
+    local targetPed = GetPlayerPed(pi)
+    local health = GetEntityHealth(targetPed)
+    local maxHealth = GetPedMaxHealth(targetPed)
+    local patientName = GetPlayerName(pi) or "Patient"
+    if IsEntityDead(targetPed) or health <= 0 then
+        Framework.Notify(T("patient_status", { name = patientName, health = 0 }), "error")
+        return
+    end
+    local pct = maxHealth > 0 and math.floor((health / maxHealth) * 100 + 0.5) or 100
+    pct = math.max(0, math.min(100, pct))
+    Framework.Notify(T("patient_status", { name = patientName, health = pct }), "primary")
+end
+
 function DispatchOfficerAction(action, data)
+    -- Role gates (silent): EMS never gets law actions and vice versa.
+    if MEDIC_ACTIONS[action] and not IsMedicalPlayer() then return end
+    if LAW_ACTIONS[action] and not IsLawOfficer() then return end
     
     local cuffBlockedActions = {
         cuff = true, search_person = true, escort = true,
@@ -712,6 +954,21 @@ function DispatchOfficerAction(action, data)
     elseif action == "clear_objects" then
         ActionClearAllObjects()
 
+    elseif action == "medic_revive" then
+        ActionMedicRevive(data.targetServerId)
+
+    elseif action == "medic_heal_full" then
+        ActionMedicHeal("full", data.targetServerId)
+
+    elseif action == "medic_heal_small" then
+        ActionMedicHeal("small", data.targetServerId)
+
+    elseif action == "medic_carry" then
+        ActionMedicCarry(data.targetServerId)
+
+    elseif action == "medic_check" then
+        ActionMedicCheck(data.targetServerId)
+
     elseif action == "stop_poses" then
         exports.plt_departments:StopAnimation()
 
@@ -746,6 +1003,11 @@ RegisterOfficerCommand("putinvehicle", "put_car",       "putinvehicle")
 RegisterOfficerCommand("outofvehicle", "out_car",       "outofvehicle")
 RegisterOfficerCommand("plate",        "check_plate",   "plate")
 RegisterOfficerCommand("seize",        "seize",         "seize")
+RegisterOfficerCommand("medic_revive",      "medic_revive",      "medicrevive")
+RegisterOfficerCommand("medic_heal",        "medic_heal_full",   "medicheal")
+RegisterOfficerCommand("medic_heal_small",  "medic_heal_small",  "medichealsmall")
+RegisterOfficerCommand("medic_carry",       "medic_carry",       "mediccarry")
+RegisterOfficerCommand("medic_check",       "medic_check",       "mediccheck")
 
 function ActionCheckPlate()
     local ped      = PlayerPedId()
@@ -1468,8 +1730,70 @@ CreateThread(function()
     end
 end)
 
+RegisterNetEvent("plt_departments:client:MedicReviveMe")
+AddEventHandler("plt_departments:client:MedicReviveMe", function(medicServerId)
+    local ped = PlayerPedId()
+    local medCfg = Config.Medical or {}
+    local reviveHealth = tonumber(medCfg.ReviveHealth) or 200
+
+    CreateThread(function()
+        DoScreenFadeOut(400)
+        Wait(500)
+
+        local coords = GetEntityCoords(ped)
+        local heading = GetEntityHeading(ped)
+        NetworkResurrectLocalPlayer(coords.x, coords.y, coords.z, heading, true, false)
+
+        ped = PlayerPedId()
+        local maxHealth = GetPedMaxHealth(ped)
+        if reviveHealth > maxHealth then reviveHealth = maxHealth end
+        SetEntityHealth(ped, reviveHealth)
+        ClearPedTasksImmediately(ped)
+        ClearPedSecondaryTask(ped)
+        SetPedArmour(ped, 0)
+
+        -- Being revived also clears any cuff state.
+        if isCuffedLocally then
+            isCuffedLocally = false
+            LocalPlayer.state:set("isCuffed", false, true)
+            LocalPlayer.state:set("ishandcuffed", false, true)
+            SetPedConfigFlag(ped, 184, false)
+            lastVehicleHandle = 0
+            lastVehicleSeat = nil
+        end
+
+        DoScreenFadeIn(400)
+        Notify("you_were_revived", "success")
+    end)
+end)
+
+RegisterNetEvent("plt_departments:client:MedicHealMe")
+AddEventHandler("plt_departments:client:MedicHealMe", function(amount)
+    local ped = PlayerPedId()
+    if IsEntityDead(ped) or GetEntityHealth(ped) <= 0 then return end
+
+    local maxHealth = GetPedMaxHealth(ped)
+    local newHealth
+    if amount == "full" then
+        newHealth = maxHealth
+    else
+        newHealth = math.min(maxHealth, GetEntityHealth(ped) + (tonumber(amount) or 50))
+    end
+    SetEntityHealth(ped, newHealth)
+    Notify("you_were_healed", "success")
+end)
+
+RegisterNetEvent("plt_departments:client:MedicAnim")
+AddEventHandler("plt_departments:client:MedicAnim", function()
+    CreateThread(function()
+        local dict, clip = PlayMedicKneelAnim()
+        Wait(3000)
+        ClearMedicAnim(dict, clip)
+    end)
+end)
+
 function OfficerCanInteract()
-    if not IsPlayerOfficer() then return false end
+    if not IsLawOfficer() then return false end
     if IsLocalPlayerCuffed() then return false end
     return true
 end
@@ -1584,7 +1908,7 @@ function InitTargetActions()
             name = "police_fine", icon = "fas fa-file-invoice-dollar",
             label = "Fine Person",
             configKey = "fine",
-            canInteract = function() return IsPlayerOfficer() end,
+            canInteract = function() return IsLawOfficer() end,
             onSelect = function(data)
                 local ped = data.entity
                 local idx = NetworkGetPlayerIndexFromPed(ped)
@@ -1599,7 +1923,7 @@ function InitTargetActions()
             name = "police_jail", icon = "fas fa-lock",
             label = "Jail Person",
             configKey = "jail",
-            canInteract = function() return IsPlayerOfficer() end,
+            canInteract = function() return IsLawOfficer() end,
             onSelect = function(data)
                 local ped = data.entity
                 local idx = NetworkGetPlayerIndexFromPed(ped)
@@ -1628,8 +1952,67 @@ function InitTargetActions()
         end
     end
 
+    local medicalPlayerActions = {}
+    if Config.Medical and Config.Medical.enabled ~= false then
+        local function medicTargetServerId(data)
+            local idx = NetworkGetPlayerIndexFromPed(data.entity)
+            if idx and idx ~= -1 then return GetPlayerServerId(idx), idx end
+            return nil, nil
+        end
+        medicalPlayerActions = {
+            {
+                name = "medic_revive", icon = "fas fa-heart-pulse",
+                label = T("medic_revive"),
+                canInteract = function() return IsMedicalPlayer() and not IsLocalPlayerCuffed() end,
+                onSelect = function(data)
+                    local sid = medicTargetServerId(data)
+                    if sid then DispatchOfficerAction("medic_revive", { targetServerId = sid }) end
+                end,
+            },
+            {
+                name = "medic_heal_full", icon = "fas fa-kit-medical",
+                label = T("medic_heal_full"),
+                canInteract = function() return IsMedicalPlayer() and not IsLocalPlayerCuffed() end,
+                onSelect = function(data)
+                    local sid = medicTargetServerId(data)
+                    if sid then DispatchOfficerAction("medic_heal_full", { targetServerId = sid }) end
+                end,
+            },
+            {
+                name = "medic_heal_small", icon = "fas fa-bandage",
+                label = T("medic_heal_small"),
+                canInteract = function() return IsMedicalPlayer() and not IsLocalPlayerCuffed() end,
+                onSelect = function(data)
+                    local sid = medicTargetServerId(data)
+                    if sid then DispatchOfficerAction("medic_heal_small", { targetServerId = sid }) end
+                end,
+            },
+            {
+                name = "medic_check", icon = "fas fa-stethoscope",
+                label = T("medic_check"),
+                canInteract = function() return IsMedicalPlayer() end,
+                onSelect = function(data)
+                    local sid = medicTargetServerId(data)
+                    if sid then DispatchOfficerAction("medic_check", { targetServerId = sid }) end
+                end,
+            },
+            {
+                name = "medic_carry", icon = "fas fa-person-walking-arrow-right",
+                label = T("medic_carry"),
+                canInteract = function() return IsMedicalPlayer() and not IsLocalPlayerCuffed() end,
+                onSelect = function(data)
+                    local sid = medicTargetServerId(data)
+                    if sid then DispatchOfficerAction("medic_carry", { targetServerId = sid }) end
+                end,
+            },
+        }
+    end
+
     if targetResource == "ox_target" then
         exports.ox_target:addGlobalPlayer(filteredPlayerActions)
+        if #medicalPlayerActions > 0 then
+            exports.ox_target:addGlobalPlayer(medicalPlayerActions)
+        end
 
         local vehicleEntries = {}
 
@@ -1637,7 +2020,7 @@ function InitTargetActions()
             table.insert(vehicleEntries, {
                 name = "police_check_plate", icon = "fas fa-closed-captioning",
                 label = T("check_plate"),
-                canInteract = function() return IsPlayerOfficer() end,
+                canInteract = function() return IsLawOfficer() end,
                 onSelect = function(data)
                     local veh   = data.entity
                     local plate = GetVehiclePlate(veh)
@@ -1650,7 +2033,7 @@ function InitTargetActions()
             table.insert(vehicleEntries, {
                 name = "police_unlock", icon = "fas fa-lock-open",
                 label = T("unlock_vehicle"),
-                canInteract = function() return IsPlayerOfficer() end,
+                canInteract = function() return IsLawOfficer() end,
                 onSelect = function(data)
                     local veh = data.entity
                     Framework.Progressbar("unlock_veh", T("unlocking_vehicle"), 10000, false, true,
@@ -1672,7 +2055,7 @@ function InitTargetActions()
             table.insert(vehicleEntries, {
                 name = "police_seize", icon = "fas fa-car-burst",
                 label = "Seize Vehicle",
-                canInteract = function() return IsPlayerOfficer() end,
+                canInteract = function() return IsLawOfficer() end,
                 onSelect = function(data)
                     local netId = NetworkGetNetworkIdFromEntity(data.entity)
                     SetNuiFocus(true, true)
@@ -1702,6 +2085,23 @@ function InitTargetActions()
         end
         exports["qb-target"]:AddGlobalPlayer({ options = qbPlayerOptions, distance = proximityDist })
 
+        if #medicalPlayerActions > 0 then
+            local qbMedicalOptions = {}
+            for _, entry in ipairs(medicalPlayerActions) do
+                table.insert(qbMedicalOptions, {
+                    type        = "client",
+                    event       = "",
+                    icon        = entry.icon,
+                    label       = entry.label,
+                    canInteract = entry.canInteract,
+                    action      = function(entity)
+                        entry.onSelect({ entity = entity })
+                    end,
+                })
+            end
+            exports["qb-target"]:AddGlobalPlayer({ options = qbMedicalOptions, distance = proximityDist })
+        end
+
         local qbVehicleOptions = {}
 
         if isEnabled("vehicle", "check_plate") then
@@ -1712,7 +2112,7 @@ function InitTargetActions()
                     TriggerEvent("plt_departments:client:CheckPlateTarget",
                         entity, GetVehiclePlate(entity))
                 end,
-                canInteract = function() return IsPlayerOfficer() end,
+                canInteract = function() return IsLawOfficer() end,
             })
         end
 
@@ -1733,7 +2133,7 @@ function InitTargetActions()
                         function() Framework.Notify(T("cancelled"), "error") end
                     )
                 end,
-                canInteract = function() return IsPlayerOfficer() end,
+                canInteract = function() return IsLawOfficer() end,
             })
         end
 
@@ -1746,7 +2146,7 @@ function InitTargetActions()
                     SetNuiFocus(true, true)
                     SendNUIMessage({ action = "openSeizeInput", vehNetId = netId })
                 end,
-                canInteract = function() return IsPlayerOfficer() end,
+                canInteract = function() return IsLawOfficer() end,
             })
         end
 
@@ -1755,6 +2155,17 @@ function InitTargetActions()
         end
     end
 end
+
+-- Safety net: if the player stops being a department member while the
+-- menu is open (job change, fired, dept unbound...), close it instantly.
+CreateThread(function()
+    while true do
+        if isMenuOpen and not IsPlayerOfficer() then
+            CloseOfficerMenu(true)
+        end
+        Wait(750)
+    end
+end)
 
 CreateThread(function()
     Wait(2000)

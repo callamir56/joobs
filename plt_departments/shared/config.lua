@@ -68,10 +68,11 @@ Config.Target = "ox_target"
 
 Config.DefaultNodes = {
     departments = {
-        { id = 'police', label = 'LSPD', type = 'department' },
-        { id = 'bcso', label = 'Sheriff', type = 'department' },
-        { id = 'sasp', label = 'State Police', type = 'department' },
-        { id = 'ambulance', label = 'EMS', type = 'department' },
+        { id = 'police', label = 'LSPD', type = 'department', frameworkJob = 'police' },
+        { id = 'offpolice', label = 'LSPD', type = 'department', frameworkJob = 'offpolice' },
+        { id = 'bcso', label = 'Sheriff', type = 'department', frameworkJob = 'offsheriff' },
+        { id = 'sasp', label = 'State Police', type = 'department', frameworkJob = 'sasp' },
+        { id = 'ambulance', label = 'EMS', type = 'department', frameworkJob = 'ambulance' },
     },
     permissions = {
         { id = 'armory', label = 'Access Armory', type = 'permission' },
@@ -153,7 +154,45 @@ Config.OfficerCommands = {
     plate = "plate",
     seize = "seize",
     alpr = "alpr",
-    alprsize = "alprsize"
+    alprsize = "alprsize",
+    medic_revive = "medicrevive",
+    medic_heal = "medicheal",
+    medic_heal_small = "medichealsmall",
+    medic_carry = "mediccarry",
+    medic_check = "mediccheck"
+}
+
+-- Medical (EMS) departments: members of these jobs/departments get the
+-- medical F6 menu (revive / heal / carry / check patient) INSTEAD OF the
+-- law-enforcement menu (cuff / search / fine / jail / seize / ALPR...).
+-- Values are matched case-insensitively against BOTH the framework job
+-- name (e.g. "ambulance") and the plt department node id.
+Config.Medical = {
+    enabled = true,
+    Jobs = { "ambulance", "ems", "medical", "hospital" },
+    ReviveDistance = 3.5,      -- metres, checked again on the server
+    HealDistance = 3.0,
+    ReviveDuration = 8000,     -- ms progress bar
+    HealDuration = 5000,
+    SmallHealDuration = 3000,
+    SmallHealAmount = 50,      -- small heal adds this much health
+    ReviveHealth = 200,        -- health after a revive (200 = full)
+    -- Optional: name a client event from another ambulance resource to use
+    -- for revives instead of the built-in one. Leave "" for built-in revive.
+    -- It is triggered on the TARGET client as: <event>(medicServerId)
+    UseExternalReviveEvent = "",
+}
+
+-- Server Jobs manager (the JOBS tab inside /managedepts).
+-- ESX jobs are read/written in the `jobs` / `job_grades` tables.
+Config.ServerJobs = {
+    enabled = true,
+    -- Jobs that can never be deleted from the manager.
+    ProtectedJobs = { "unemployed" },
+    -- Allow deleting a job while players still have it in the `users`
+    -- table. Keep false unless you know what you are doing: those players
+    -- would be left with a job that no longer exists.
+    allowDeleteWithPlayers = false,
 }
 
 Config.OfficerMenuTabs = {
@@ -1198,6 +1237,31 @@ Config.Translations = {
         ["k9_exited_vehicle"] = "Dog left the vehicle.",
         ["k9_no_vehicle"] = "No vehicle nearby!",
         ["k9_no_free_seats"] = "No free seats in the vehicle!",
+
+        -- Medical (EMS) F6 menu
+        ["medic_revive"] = "Revive",
+        ["medic_heal_full"] = "Heal Full",
+        ["medic_heal_small"] = "First Aid",
+        ["medic_carry"] = "Carry / Drag",
+        ["medic_check"] = "Check Patient",
+        ["medic_revived_target"] = "You revived {name}!",
+        ["medic_healed_target"] = "You healed {name}.",
+        ["patient_dead"] = "That player is dead - use Revive!",
+        ["patient_not_dead"] = "That player is not dead!",
+        ["patient_full_health"] = "That patient is already at full health!",
+        ["patient_status"] = "{name} - Health: {health}%",
+        ["patient_cannot_carry"] = "You cannot carry that player!",
+        ["you_were_revived"] = "You were revived by EMS personnel.",
+        ["you_were_healed"] = "You were treated by EMS personnel.",
+        ["medic_only"] = "Only medical personnel can do this!",
+        ["hex_medic_revive"] = "REVIVE",
+        ["hex_medic_heal"] = "HEAL",
+        ["hex_medic_heal_small"] = "FIRST AID",
+        ["hex_medic_carry"] = "CARRY",
+        ["hex_medic_check"] = "CHECK",
+
+        -- Server Jobs manager (/managedepts JOBS tab)
+        ["jobs_tab"] = "JOBS",
     }
 }
 

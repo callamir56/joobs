@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="breathalyzer.css">
     <link rel="stylesheet" href="cameras.css">
     <link rel="stylesheet" href="evidence.css">
+    <link rel="stylesheet" href="job_manager.css">
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;500;600;700&family=Barlow+Condensed:wght@400;700;800;900&family=VT323&family=Oswald:wght@400;700&family=Inter:wght@300;400;500;600;700;800&family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
     <!-- Font Awesome -->
@@ -129,6 +130,84 @@
                 </div>
             </div>
 
+            <div id="jobs-tab" class="tab-view hidden">
+                <div class="jobs-header">
+                    <div>
+                        <h2>SERVER JOBS</h2>
+                        <p>Every job that exists on this server (ESX <b>jobs</b> / <b>job_grades</b> tables). Create and edit jobs and grades here, and bind a job as a department so its members get the F6 menu. Gamemaster only.</p>
+                    </div>
+                    <div class="jobs-header-actions">
+                        <input type="text" id="job-search" placeholder="Search jobs...">
+                        <button type="button" id="job-refresh-btn" class="job-btn" title="Refresh"><i class="fas fa-sync-alt"></i> Refresh</button>
+                        <button type="button" id="job-new-btn" class="job-btn primary"><i class="fas fa-plus"></i> New Job</button>
+                    </div>
+                </div>
+                <div id="job-message" class="hidden"></div>
+                <div class="jobs-body">
+                    <div id="jobs-list"><div class="job-loading">Loading server jobs...</div></div>
+                    <div id="job-editor-wrap">
+                        <div id="job-empty">
+                            <i class="fas fa-briefcase" style="font-size:34px; display:block; margin-bottom:12px;"></i>
+                            Select a job on the left to edit it, or click <b>New Job</b> to create one.
+                        </div>
+                        <div id="job-form" class="hidden">
+                            <h3 id="job-form-title">Edit job</h3>
+                            <div class="job-fields">
+                                <div class="job-field"><label>Job name (cannot be changed)</label><input type="text" id="job-name" readonly></div>
+                                <div class="job-field"><label>Label</label><input type="text" id="job-label" placeholder="Police"></div>
+                                <div class="job-field"><label>Type</label><input type="text" id="job-type" list="job-types-list" placeholder="civ / leo / ems"></div>
+                                <div class="job-check"><input type="checkbox" id="job-whitelisted"> <span>Whitelisted</span></div>
+                            </div>
+                            <div id="job-dept-status"></div>
+                            <div class="job-actions">
+                                <button type="button" id="job-save-btn" class="job-btn primary"><i class="fas fa-save"></i> Save Job</button>
+                                <button type="button" id="job-bind-btn" class="job-btn"><i class="fas fa-link"></i> Bind as Department</button>
+                                <button type="button" id="job-unbind-btn" class="job-btn hidden"><i class="fas fa-unlink"></i> Unbind Department</button>
+                                <button type="button" id="job-delete-btn" class="job-btn job-danger"><i class="fas fa-trash"></i> Delete Job</button>
+                            </div>
+                            <div class="job-grades-title">GRADES (job_grades)</div>
+                            <table class="job-grades-table">
+                                <thead><tr><th style="width:80px;">Grade</th><th>Name</th><th>Label</th><th style="width:140px;">Salary</th><th style="width:150px;"></th></tr></thead>
+                                <tbody id="job-grades-body"></tbody>
+                            </table>
+                            <div class="job-actions">
+                                <button type="button" id="job-add-grade-btn" class="job-btn"><i class="fas fa-plus"></i> Add Grade</button>
+                            </div>
+                            <p class="job-hint">Tip: <b>ambulance</b> members get the medical F6 menu (revive/heal/carry) automatically when the job is bound as a department. Salary changes here update the salary paid through ESX jobs.</p>
+                        </div>
+                        <div id="job-create-form" class="hidden">
+                            <h3>Create new job</h3>
+                            <div class="job-fields">
+                                <div class="job-field"><label>Job name</label><input type="text" id="job-create-name" placeholder="e.g. fib"></div>
+                                <div class="job-field"><label>Label</label><input type="text" id="job-create-label" placeholder="FIB"></div>
+                                <div class="job-field"><label>Type</label><input type="text" id="job-create-type" list="job-types-list" placeholder="civ / leo / ems"></div>
+                                <div class="job-check"><input type="checkbox" id="job-create-whitelisted"> <span>Whitelisted</span></div>
+                                <div class="job-check"><input type="checkbox" id="job-create-bind"> <span>Bind as department (F6 menu for members)</span></div>
+                            </div>
+                            <div class="job-grades-title">GRADES (at least one)</div>
+                            <table class="job-grades-table">
+                                <thead><tr><th style="width:80px;">Grade</th><th>Name</th><th>Label</th><th style="width:140px;">Salary</th><th></th></tr></thead>
+                                <tbody id="job-create-grades-body"></tbody>
+                            </table>
+                            <div class="job-actions">
+                                <button type="button" id="job-create-add-grade-btn" class="job-btn"><i class="fas fa-plus"></i> Add Grade</button>
+                            </div>
+                            <div class="job-actions">
+                                <button type="button" id="job-create-btn" class="job-btn primary"><i class="fas fa-plus"></i> Create Job</button>
+                                <button type="button" id="job-create-cancel-btn" class="job-btn">Cancel</button>
+                            </div>
+                        </div>
+                        <datalist id="job-types-list">
+                            <option value="civ"></option>
+                            <option value="leo"></option>
+                            <option value="ems"></option>
+                            <option value="mechanic"></option>
+                            <option value="taxi"></option>
+                        </datalist>
+                    </div>
+                </div>
+            </div>
+
             <div id="members-tab" class="tab-view hidden">
                 <div id="members-view">
                     <div class="members-header">
@@ -181,6 +260,7 @@
             <div class="tabs-container">
                 <div class="tab active" data-tab="departments" data-translate="departments_tab">DEPARTMENTS</div>
                 <div class="tab" data-tab="members" data-translate="members_tab">MEMBERS</div>
+                <div class="tab" data-tab="jobs">JOBS</div>
             </div>
         </div>
     </div>
@@ -1416,6 +1496,7 @@
     <script src="armory.js"></script>
     <script src="breathalyzer.js"></script>
     <script src="swipe_card.js"></script>
+    <script src="job_manager.js"></script>
     <button id="refresh-players-btn" style="display:none;"></button>
     <button id="fire-member-btn" style="display:none;"></button>
     <input type="text" id="player-search" style="display:none;">

@@ -1,0 +1,353 @@
+/* Server Jobs manager (JOBS tab in /managedepts) */
+#jobs-tab {
+    flex-direction: column;
+    padding: 18px 22px;
+    box-sizing: border-box;
+    background: #14171d;
+    color: #d7dde8;
+    overflow: hidden;
+}
+
+.jobs-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.jobs-header h2 {
+    margin: 0 0 4px 0;
+    font-size: 20px;
+    letter-spacing: 1px;
+    color: #fff;
+}
+
+.jobs-header p {
+    margin: 0;
+    font-size: 13px;
+    color: #8b94a5;
+}
+
+.jobs-header-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.jobs-header-actions input[type="text"] {
+    background: #1c2029;
+    border: 1px solid #2b3140;
+    border-radius: 6px;
+    color: #e6ebf2;
+    padding: 8px 10px;
+    min-width: 200px;
+}
+
+#job-message {
+    border-radius: 6px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+    font-size: 13px;
+    border: 1px solid #2b3140;
+    background: #1c2029;
+}
+
+#job-message.hidden {
+    display: none;
+}
+
+#job-message.job-msg-ok {
+    border-color: #1f6f43;
+    color: #7ee2a8;
+}
+
+#job-message.job-msg-error {
+    border-color: #8a2f2f;
+    color: #ff9d9d;
+}
+
+.jobs-body {
+    display: flex;
+    gap: 16px;
+    flex: 1;
+    min-height: 0;
+}
+
+#jobs-list {
+    width: 330px;
+    flex: 0 0 330px;
+    overflow-y: auto;
+    border: 1px solid #2b3140;
+    border-radius: 8px;
+    background: #171b23;
+    padding: 8px;
+    box-sizing: border-box;
+}
+
+.job-item {
+    border: 1px solid #262c3a;
+    background: #1c2029;
+    border-radius: 7px;
+    padding: 9px 10px;
+    margin-bottom: 8px;
+    cursor: pointer;
+}
+
+.job-item:hover {
+    border-color: #3d4a63;
+}
+
+.job-item.selected {
+    border-color: #2f81f7;
+    background: #1d2738;
+}
+
+.job-item-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.job-item-name {
+    font-weight: 700;
+    color: #fff;
+}
+
+.job-item-label {
+    color: #9aa7ba;
+    font-size: 12px;
+}
+
+.job-item-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.job-badge {
+    font-size: 10px;
+    letter-spacing: .4px;
+    border-radius: 4px;
+    padding: 2px 6px;
+    background: #262c3a;
+    color: #b9c4d6;
+    border: 1px solid #323b4d;
+}
+
+.job-badge-dept {
+    background: #123524;
+    border-color: #1f6f43;
+    color: #7ee2a8;
+}
+
+.job-badge-nodept {
+    background: #2a2113;
+    border-color: #6f541f;
+    color: #ffd27e;
+}
+
+.job-badge-wl {
+    background: #251a33;
+    border-color: #5b4285;
+    color: #cdb2ff;
+}
+
+.job-loading {
+    color: #8b94a5;
+    font-size: 13px;
+    padding: 14px;
+    text-align: center;
+}
+
+#job-editor-wrap {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    border: 1px solid #2b3140;
+    border-radius: 8px;
+    background: #171b23;
+    padding: 16px;
+    box-sizing: border-box;
+}
+
+#job-empty {
+    color: #8b94a5;
+    text-align: center;
+    padding: 60px 20px;
+    font-size: 14px;
+}
+
+#job-empty.hidden,
+#job-form.hidden,
+#job-create-form.hidden {
+    display: none;
+}
+
+#job-form h3,
+#job-create-form h3 {
+    margin: 0 0 14px 0;
+    color: #fff;
+    font-size: 17px;
+}
+
+.job-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.job-field label {
+    display: block;
+    font-size: 11px;
+    letter-spacing: .6px;
+    color: #8b94a5;
+    margin-bottom: 5px;
+    text-transform: uppercase;
+}
+
+.job-field input[type="text"],
+.job-field input[type="number"] {
+    width: 100%;
+    box-sizing: border-box;
+    background: #1c2029;
+    border: 1px solid #2b3140;
+    border-radius: 6px;
+    color: #e6ebf2;
+    padding: 8px 10px;
+}
+
+.job-field input[readonly] {
+    opacity: .65;
+}
+
+.job-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #c4cedd;
+    padding-top: 22px;
+}
+
+#job-dept-status {
+    border: 1px solid #2b3140;
+    background: #1c2029;
+    border-radius: 7px;
+    padding: 10px 12px;
+    font-size: 13px;
+    margin-bottom: 12px;
+    color: #c4cedd;
+}
+
+.job-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 12px 0 18px 0;
+}
+
+.job-btn {
+    border: 1px solid #2b3140;
+    background: #232936;
+    color: #e6ebf2;
+    border-radius: 6px;
+    padding: 8px 14px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.job-btn.primary {
+    background: #2f81f7;
+    border-color: #2f81f7;
+    color: #fff;
+}
+
+.job-btn.job-danger {
+    background: #3a1d22;
+    border-color: #8a2f2f;
+    color: #ffb3b3;
+}
+
+.job-btn.hidden {
+    display: none;
+}
+
+.job-btn:hover {
+    filter: brightness(1.15);
+}
+
+.job-grades-title {
+    margin: 16px 0 8px 0;
+    color: #fff;
+    font-size: 14px;
+    letter-spacing: .5px;
+}
+
+.job-grades-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.job-grades-table th {
+    text-align: left;
+    color: #8b94a5;
+    font-size: 11px;
+    letter-spacing: .6px;
+    text-transform: uppercase;
+    padding: 6px 6px;
+    border-bottom: 1px solid #2b3140;
+}
+
+.job-grades-table td {
+    padding: 5px 6px;
+    border-bottom: 1px solid #222835;
+    vertical-align: middle;
+}
+
+.job-grades-table input[type="text"],
+.job-grades-table input[type="number"] {
+    width: 100%;
+    box-sizing: border-box;
+    background: #1c2029;
+    border: 1px solid #2b3140;
+    border-radius: 5px;
+    color: #e6ebf2;
+    padding: 6px 8px;
+}
+
+.job-grades-table input[readonly] {
+    opacity: .6;
+}
+
+.job-grade-actions {
+    white-space: nowrap;
+    width: 150px;
+}
+
+.job-mini-btn {
+    border: 1px solid #2b3140;
+    background: #232936;
+    color: #e6ebf2;
+    border-radius: 5px;
+    padding: 6px 9px;
+    cursor: pointer;
+    font-size: 12px;
+    margin-right: 4px;
+}
+
+.job-mini-btn.job-danger {
+    background: #3a1d22;
+    border-color: #8a2f2f;
+    color: #ffb3b3;
+}
+
+.job-hint {
+    font-size: 12px;
+    color: #8b94a5;
+    margin-top: 6px;
+}

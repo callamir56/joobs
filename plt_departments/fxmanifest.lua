@@ -43,7 +43,8 @@ client_scripts {
     'client/tracker.lua',
     'client/comms.lua',
     'client/boss_outfits.lua',
-    'client/k9_target.lua'
+    'client/k9_target.lua',
+    'client/job_manager.lua'
 }
 
 server_scripts {
@@ -59,7 +60,8 @@ server_scripts {
     'server/evidence.lua',
     'server/tracker.lua',
     'server/comms.lua',
-    'server/boss_outfits.lua'
+    'server/boss_outfits.lua',
+    'server/job_manager.lua'
 }
 
 ui_page 'web/index.html'
@@ -89,6 +91,8 @@ files {
     'web/cameras.css',
     'web/evidence.js',
     'web/evidence.css',
+    'web/job_manager.js',
+    'web/job_manager.css',
     'web/swipe_card.js',
     'web/img/*.jpg',
     'web/img/*.png',

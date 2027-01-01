@@ -81,18 +81,89 @@ function CoreEngine.ValidateSync(playerId)
     return true
 end
 
+function PLTIsMedicalJobName(value)
+    if not value or tostring(value) == "" then return false end
+    local n = tostring(value):lower()
+    local jobs = (Config and Config.Medical and Config.Medical.Jobs) or { "ambulance", "ems", "medical", "hospital" }
+    for _, j in ipairs(jobs) do
+        if tostring(j):lower() == n then return true end
+    end
+    return false
+end
+
 function CoreEngine.IsHired(playerId)
     local player = Framework.GetPlayer(playerId)
     if not player then return false end
 
     -- Membership is record-based: the server curates MemberData strictly by
-    -- citizenid (login sync + esx:setJob purge it for non-department jobs),
-    -- so a valid record means the player is a real department member.
+    -- citizenid (login sync + job-change sync purge it for non-department
+    -- jobs), AND the player's current framework job must still resolve to
+    -- that department. A stale record alone is never enough - this is what
+    -- stops ex-members (fired / job changed in another resource / edited
+    -- in the DB) from keeping department access.
     local memberEntry = MemberData[player.citizenid]
-    if memberEntry and memberEntry.dept ~= "none" then
+    if not memberEntry or not memberEntry.dept or memberEntry.dept == "none" then
+        return false
+    end
+
+    -- Startup race guard: no department nodes loaded/configured yet ->
+    -- fall back to the record check until data is ready.
+    local hasDeptNodes = false
+    if DepartmentData and DepartmentData.nodes then
+        for _, node in ipairs(DepartmentData.nodes) do
+            if node.type == "department" then hasDeptNodes = true break end
+        end
+    end
+    if not hasDeptNodes then return true end
+
+    local jobName = (player.job and player.job.name) and tostring(player.job.name):lower() or ""
+    if jobName == "" then return false end
+
+    if not (PLTServerNodes and PLTServerNodes.GetNodeIdFromFrameworkJob) then
         return true
     end
+
+    local resolved = PLTServerNodes.GetNodeIdFromFrameworkJob(jobName, DepartmentData)
+    if not resolved then return false end
+
+    local deptStr = tostring(memberEntry.dept)
+    if tostring(resolved) == deptStr then return true end
+
+    -- Legacy records may store the framework job name instead of the node id.
+    local resolvedFromDept = PLTServerNodes.GetNodeIdFromFrameworkJob(deptStr, DepartmentData)
+    if resolvedFromDept and tostring(resolvedFromDept) == tostring(resolved) then
+        return true
+    end
+
+    if GetFrameworkJobFromNodeId then
+        local fw = GetFrameworkJobFromNodeId(deptStr)
+        if fw and tostring(fw):lower() == jobName then return true end
+    end
+
     return false
+end
+
+-- "medical" = EMS department, "law" = any other department, nil = not hired.
+function CoreEngine.GetDeptKind(playerId)
+    if not CoreEngine.IsHired(playerId) then return nil end
+    if not (Config and Config.Medical and Config.Medical.enabled ~= false) then
+        return "law"
+    end
+    local player = Framework.GetPlayer(playerId)
+    local jobName = (player and player.job and player.job.name) or ""
+    local member = player and MemberData[player.citizenid] or nil
+    if PLTIsMedicalJobName(jobName) or PLTIsMedicalJobName(member and member.dept) then
+        return "medical"
+    end
+    return "law"
+end
+
+function CoreEngine.IsLawMember(playerId)
+    return CoreEngine.GetDeptKind(playerId) == "law"
+end
+
+function CoreEngine.IsMedicalMember(playerId)
+    return CoreEngine.GetDeptKind(playerId) == "medical"
 end
 
 function CoreEngine.RefreshSystem(deptId)
@@ -637,6 +708,15 @@ function SyncPlayerMemberData(playerId)
         PLTLibServer.SyncPlayerMemberData(playerId)
     end
 end
+
+-- The client forwards framework job-change events (esx:setJob is
+-- client-only in ESX and never reaches the server by itself). The server
+-- re-reads the player's real job from the framework, so this can only
+-- ever create/purge membership to MATCH the real job - never grant it.
+RegisterNetEvent("plt_departments:server:SyncMyJob")
+AddEventHandler("plt_departments:server:SyncMyJob", function()
+    SyncPlayerMemberData(source)
+end)
 
 local function OnPlayerLoadedSync(playerId)
     SyncPlayerMemberData(playerId)

@@ -28,6 +28,61 @@ local function CheckNotCuffed(playerId)
     return true
 end
 
+-- Law enforcement members only (police/sheriff/...). EMS members get the
+-- medical actions instead and must never cuff/search/fine/jail/seize.
+local function IsLawMember(playerId)
+    if CoreEngine and CoreEngine.IsLawMember then
+        return CoreEngine.IsLawMember(playerId)
+    end
+    return CoreEngine.IsHired(playerId)
+end
+
+local function IsMedicalMember(playerId)
+    if CoreEngine and CoreEngine.IsMedicalMember then
+        return CoreEngine.IsMedicalMember(playerId)
+    end
+    return false
+end
+
+local function GetPlayersDistance(aId, bId)
+    local aPed = GetPlayerPed(aId)
+    local bPed = GetPlayerPed(bId)
+    if aPed == 0 or bPed == 0 then return nil end
+    local aCoords = GetEntityCoords(aPed)
+    local bCoords = GetEntityCoords(bPed)
+    return #(aCoords - bCoords)
+end
+
+local function IsTargetDead(targetId)
+    local targetPed = GetPlayerPed(targetId)
+    if targetPed == 0 then return false end
+    local ok, dead = pcall(function() return IsEntityDead(targetPed) end)
+    if ok and dead then return true end
+    return GetEntityHealth(targetPed) <= 0
+end
+
+-- Shared validation for medical actions. Returns targetId or nil.
+-- Everything is re-checked on the server: EMS membership, cuff state,
+-- target exists, distance.
+local function ValidateMedicAction(officerId, targetId, maxDist)
+    if not IsMedicalMember(officerId) then return nil end
+    if not CheckNotCuffed(officerId) then return nil end
+
+    local targetServerId = tonumber(targetId)
+    if not targetServerId or not Framework.GetPlayer(targetServerId) then
+        Framework.Notify(officerId, T("could_not_find_player", { id = tostring(targetId) }), "error")
+        return nil
+    end
+
+    local dist = GetPlayersDistance(officerId, targetServerId)
+    if not dist or dist > ((tonumber(maxDist) or 3.5) + 0.5) then
+        Framework.Notify(officerId, T("too_far_away"), "error")
+        return nil
+    end
+
+    return targetServerId
+end
+
 local function GetJailConfig()
     local cfg = (Config and Config.Jail) or {}
     return {
@@ -49,7 +104,7 @@ local function ParseCoords(raw)
 end
 
 local function ToggleCuffPlayer(officerId, targetId, animType, pairedMode)
-    if not CoreEngine.IsHired(officerId)  then return false end
+    if not IsLawMember(officerId)  then return false end
     if not CheckNotCuffed(officerId)      then return false end
 
     local handcuffsCfg = Config and Config.Handcuffs
@@ -86,7 +141,7 @@ local function ToggleCuffPlayer(officerId, targetId, animType, pairedMode)
 end
 
 local function CuffPlayer(officerId, targetId, animType, pairedMode)
-    if not CoreEngine.IsHired(officerId) then return false end
+    if not IsLawMember(officerId) then return false end
     if not CheckNotCuffed(officerId)     then return false end
     if not Framework.GetPlayer(targetId) then return false end
 
@@ -96,7 +151,7 @@ local function CuffPlayer(officerId, targetId, animType, pairedMode)
 end
 
 local function UncuffPlayer(officerId, targetId, animType)
-    if not CoreEngine.IsHired(officerId) then return false end
+    if not IsLawMember(officerId) then return false end
     if not CheckNotCuffed(officerId)     then return false end
     if not Framework.GetPlayer(targetId) then return false end
 
@@ -110,7 +165,7 @@ end
 RegisterNetEvent("plt_departments:server:CuffPlayer")
 AddEventHandler("plt_departments:server:CuffPlayer", function(targetId, animType, pairedMode, modeOverride)
     local officerId = source
-    if not CoreEngine.IsHired(officerId) then return end
+    if not IsLawMember(officerId) then return end
     local mode = modeOverride and tostring(modeOverride):lower() or "toggle"
 
     if mode == "cuff" then
@@ -135,7 +190,7 @@ end)
 RegisterNetEvent("plt_departments:server:ForceTargetAnim")
 AddEventHandler("plt_departments:server:ForceTargetAnim", function(targetId, animDict, animName)
     local officerId = source
-    if not CoreEngine.IsHired(officerId) then return end
+    if not IsLawMember(officerId) then return end
     if not Player(targetId) then return end
     TriggerClientEvent("plt_departments:client:ForceAnim", targetId, animDict, animName)
 end)
@@ -143,7 +198,7 @@ end)
 RegisterNetEvent("plt_departments:server:SearchPlayer")
 AddEventHandler("plt_departments:server:SearchPlayer", function(targetId)
     local officerId = source
-    if not CoreEngine.IsHired(officerId) then return end
+    if not IsLawMember(officerId) then return end
     if not CheckNotCuffed(officerId)     then return end
     Inventory.OpenPlayerInventory(officerId, targetId)
 end)
@@ -180,13 +235,80 @@ AddEventHandler("plt_departments:server:officerAction", function(_, _)
     local _ = source
 end)
 
+-- ============================================================
+-- Medical (EMS) actions: revive / heal
+-- All validation happens here on the server.
+-- ============================================================
+
+RegisterNetEvent("plt_departments:server:MedicRevive")
+AddEventHandler("plt_departments:server:MedicRevive", function(targetId)
+    local officerId = source
+    local medCfg = Config.Medical or {}
+
+    local targetServerId = ValidateMedicAction(officerId, targetId, medCfg.ReviveDistance or 3.5)
+    if not targetServerId then return end
+
+    if not IsTargetDead(targetServerId) then
+        Framework.Notify(officerId, T("patient_not_dead"), "error")
+        return
+    end
+
+    local externalEvent = medCfg.UseExternalReviveEvent
+    if externalEvent and externalEvent ~= "" then
+        TriggerClientEvent(externalEvent, targetServerId, officerId)
+    else
+        TriggerClientEvent("plt_departments:client:MedicReviveMe", targetServerId, officerId)
+    end
+    TriggerClientEvent("plt_departments:client:MedicAnim", officerId)
+
+    local targetPlayer = Framework.GetPlayer(targetServerId)
+    local targetName = (targetPlayer and targetPlayer.name) or "Patient"
+    Framework.Notify(officerId, T("medic_revived_target", { name = targetName }), "success")
+end)
+
+RegisterNetEvent("plt_departments:server:MedicHeal")
+AddEventHandler("plt_departments:server:MedicHeal", function(targetId, mode)
+    local officerId = source
+    local medCfg = Config.Medical or {}
+
+    local targetServerId = ValidateMedicAction(officerId, targetId, medCfg.HealDistance or 3.0)
+    if not targetServerId then return end
+
+    if IsTargetDead(targetServerId) then
+        Framework.Notify(officerId, T("patient_dead"), "error")
+        return
+    end
+
+    local targetPed = GetPlayerPed(targetServerId)
+    if GetEntityHealth(targetPed) >= GetPedMaxHealth(targetPed) then
+        Framework.Notify(officerId, T("patient_full_health"), "error")
+        return
+    end
+
+    local amount
+    if mode == "full" then
+        amount = "full"
+    else
+        local small = tonumber(medCfg.SmallHealAmount) or 50
+        local requested = tonumber(mode)
+        amount = requested and math.max(1, math.min(200, math.floor(requested))) or small
+    end
+
+    TriggerClientEvent("plt_departments:client:MedicHealMe", targetServerId, amount, officerId)
+    TriggerClientEvent("plt_departments:client:MedicAnim", officerId)
+
+    local targetPlayer = Framework.GetPlayer(targetServerId)
+    local targetName = (targetPlayer and targetPlayer.name) or "Patient"
+    Framework.Notify(officerId, T("medic_healed_target", { name = targetName }), "success")
+end)
+
 RegisterNetEvent("plt_departments:server:JailPlayer")
 AddEventHandler("plt_departments:server:JailPlayer", function(targetId, minutes, reason)
     local officerId = source
     local jailCfg   = GetJailConfig()
 
     if not jailCfg.enabled              then return end
-    if not CoreEngine.IsHired(officerId) then return end
+    if not IsLawMember(officerId) then return end
     if not CheckNotCuffed(officerId)     then return end
 
     local targetServerId = tonumber(targetId)
@@ -265,7 +387,7 @@ end)
 RegisterNetEvent("plt_departments:server:SendCitation")
 AddEventHandler("plt_departments:server:SendCitation", function(targetId, reason, amount, location, vehicleData)
     local officerId = source
-    if not CoreEngine.IsHired(officerId) then return end
+    if not IsLawMember(officerId) then return end
 
     local targetServerId = tonumber(targetId)
     local officerPlayer  = Framework.GetPlayer(officerId)

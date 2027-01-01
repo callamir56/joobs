@@ -2780,6 +2780,9 @@ document.querySelectorAll('.tab').forEach(tab => {
         } else if (tabName === 'departments') {
             document.getElementById('departments-tab').classList.remove('hidden');
             renderCanvas();
+        } else if (tabName === 'jobs') {
+            document.getElementById('jobs-tab').classList.remove('hidden');
+            if (window.openJobsTab) window.openJobsTab();
         }
 
         currentTab = tabName;

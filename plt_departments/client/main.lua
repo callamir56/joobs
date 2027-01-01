@@ -288,6 +288,61 @@ __cE1 = GetLocalPlayerOnDuty
 __cE2 = GetLocalPlayerDept
 __cE3 = GetLocalPlayerGrade
 
+-- Resolve a framework job name (e.g. ESX "police"/"ambulance"/"offpolice")
+-- to a plt department node id using the synced DepartmentData. Returns
+-- nil when the job is not bound to any department node.
+function PLTResolveDeptIdFromFrameworkJob(jobName)
+    if not jobName or tostring(jobName) == "" then return nil end
+    if not (DepartmentData and DepartmentData.nodes) then return nil end
+    local jobLower = tostring(jobName):lower()
+    for _, node in ipairs(DepartmentData.nodes) do
+        if node.type == "department" and node.frameworkJob and node.frameworkJob ~= "" then
+            if tostring(node.frameworkJob):lower() == jobLower then return node.id end
+        end
+    end
+    for _, node in ipairs(DepartmentData.nodes) do
+        if node.type == "department" and tostring(node.id):lower() == jobLower then
+            return node.id
+        end
+    end
+    return nil
+end
+
+function PLTHasDepartmentNodes()
+    if not (DepartmentData and DepartmentData.nodes) then return false end
+    for _, node in ipairs(DepartmentData.nodes) do
+        if node.type == "department" then return true end
+    end
+    return false
+end
+
+function PLTIsMedicalJobName(value)
+    if not value or tostring(value) == "" then return false end
+    local n = tostring(value):lower()
+    local jobs = (Config and Config.Medical and Config.Medical.Jobs) or { "ambulance", "ems", "medical", "hospital" }
+    for _, j in ipairs(jobs) do
+        if tostring(j):lower() == n then return true end
+    end
+    return false
+end
+
+-- "medical" for EMS departments, "law" for every other department,
+-- nil when the player is not a department member at all.
+function PLTGetLocalDeptKind()
+    local dept = LocalPlayerJob and LocalPlayerJob.dept
+    if not dept or dept == "none" then return nil end
+    if not (Config and Config.Medical and Config.Medical.enabled ~= false) then return "law" end
+    local jobName = ""
+    if Framework and Framework.GetPlayerData then
+        local pd = Framework.GetPlayerData()
+        if pd and pd.job and pd.job.name then jobName = pd.job.name end
+    end
+    if PLTIsMedicalJobName(jobName) or PLTIsMedicalJobName(dept) then
+        return "medical"
+    end
+    return "law"
+end
+
 function UpdateLocalPlayerJob(membersData)
     local playerData = Framework.GetPlayerData()
     if not playerData then return end
@@ -298,6 +353,7 @@ function UpdateLocalPlayerJob(membersData)
     -- Security: membership is matched STRICTLY by citizenid. The previous
     -- name-based fallback could grant a player another member's department
     -- access when two characters shared the same name.
+    if type(membersData) ~= "table" then membersData = {} end
     local record = membersData[citizenId]
 
     local wasOnDuty = LocalPlayerJob.onDuty
@@ -312,6 +368,19 @@ function UpdateLocalPlayerJob(membersData)
         LocalPlayerJob.onDuty = false
     end
 
+    -- Stale-record protection: if the player's CURRENT framework job is not
+    -- a bound department job (e.g. unemployed / mechanic / taxi), they are
+    -- not a member no matter what a leftover MemberData record says. This
+    -- is what keeps the F6 menu closed for non-department players.
+    if LocalPlayerJob.dept ~= "none" then
+        local curJob = (playerData.job and playerData.job.name) and tostring(playerData.job.name):lower() or ""
+        if curJob ~= "" and PLTHasDepartmentNodes() and not PLTResolveDeptIdFromFrameworkJob(curJob) then
+            LocalPlayerJob.dept   = "none"
+            LocalPlayerJob.grade  = 0
+            LocalPlayerJob.onDuty = false
+        end
+    end
+
     -- Note: membership is decided by the server (MemberData is curated by
     -- citizenid and purged on login / job change for non-department jobs).
     -- The client trusts the record keyed by citizenid - no name matching.
@@ -322,6 +391,10 @@ function UpdateLocalPlayerJob(membersData)
         and playerData.job and playerData.job.onduty
     then
         LocalPlayerJob.onDuty = true
+    end
+
+    if LocalPlayerJob.dept == "none" and type(CloseOfficerMenu) == "function" then
+        pcall(CloseOfficerMenu, true)
     end
 
     if wasOnDuty and not LocalPlayerJob.onDuty then
@@ -1002,6 +1075,18 @@ end)
 RegisterNetEvent("esx:playerLoaded")
 AddEventHandler("esx:playerLoaded", function()
     TriggerServerEvent("plt_departments:s0")
+end)
+
+-- ESX fires esx:setJob only on the client. Forward it so the server can
+-- re-sync (create/purge) the player's MemberData record immediately.
+-- The server always re-reads the real job from ESX, so this cannot be
+-- abused to grant membership.
+AddEventHandler("esx:setJob", function()
+    TriggerServerEvent("plt_departments:server:SyncMyJob")
+end)
+
+AddEventHandler("QBCore:Client:OnJobUpdate", function()
+    TriggerServerEvent("plt_departments:server:SyncMyJob")
 end)
 
 RegisterNetEvent("plt_departments:client:ApplyUniform")

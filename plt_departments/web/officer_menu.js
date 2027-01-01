@@ -15,6 +15,8 @@ window.officerMenuTabs = {
     poses: true
 };
 
+window.officerDeptKind = 'law';
+
 window.currentFrequency = null;
 window.syncedRadioChannels = {}; // Stores real data from server
 window.fakePlayerFreqs = {}; // Local state for fake player overrides { [cid]: freqId }
@@ -85,6 +87,7 @@ window.addEventListener('message', function(event) {
             if (data.playerName) window.playerName = data.playerName;
             if (data.rankLabel) window.rankLabel = data.rankLabel;
             if (data.myCitizenId) window.myCitizenId = data.myCitizenId;
+            window.officerDeptKind = data.deptKind || 'law';
             window.officerMenuTabs = normalizeOfficerTabs(data.tabs);
             applyOfficerTabVisibility();
 
@@ -519,6 +522,18 @@ window.updateHexGrid = function(category) {
         alpr: [{ icon: 'power-off', labelKey: 'hex_toggle', action: 'alpr_toggle' }, { icon: 'gauge-high', labelKey: 'hex_set_speed', action: 'alpr_set_speed' }, { icon: 'arrows-up-down-left-right', labelKey: 'hex_move_resize', action: 'alpr_move' }, { icon: 'arrow-left', labelKey: 'hex_back', action: 'back_to_vehicles' }],
         objects: [{ icon: 'cone', labelKey: 'hex_cone', action: 'spawn_cone' }, { icon: 'barrier', labelKey: 'hex_barrier', action: 'spawn_barrier' }, { icon: 'sign-hanging', labelKey: 'hex_spikes', action: 'spawn_spikes' }, { icon: 'lightbulb', labelKey: 'hex_light', action: 'spawn_light' }, { icon: 'trash', labelKey: 'hex_remove', action: 'remove_object' }, { icon: 'broom', labelKey: 'hex_clear_all', action: 'clear_objects' }]
     };
+
+    if (category === 'interaction' && window.officerDeptKind === 'medical') {
+        // EMS / ambulance menu: revive, heal, first aid, check, carry.
+        // No cuff / search / fine / jail for medical personnel.
+        contents.interaction = [
+            { icon: 'heart-pulse', labelKey: 'hex_medic_revive', action: 'medic_revive' },
+            { icon: 'kit-medical', labelKey: 'hex_medic_heal', action: 'medic_heal_full' },
+            { icon: 'bandage', labelKey: 'hex_medic_heal_small', action: 'medic_heal_small' },
+            { icon: 'stethoscope', labelKey: 'hex_medic_check', action: 'medic_check' },
+            { icon: 'person-walking-arrow-right', labelKey: 'hex_medic_carry', action: 'medic_carry' }
+        ];
+    }
 
     const data = contents[category] || contents.interaction;
     const items = grid.querySelectorAll('.hex-item');

@@ -801,11 +801,12 @@ function PLTLibServer.StartupLoadThread()
             local xOffset = 100
             for i, dept in ipairs(Config.DefaultNodes.departments) do
                 table.insert(DepartmentData.nodes, {
-                    id    = dept.id,
-                    label = dept.label,
-                    type  = "department",
-                    x     = xOffset + (i - 1) * 250,
-                    y     = 150,
+                    id           = dept.id,
+                    label        = dept.label,
+                    type         = "department",
+                    frameworkJob = dept.frameworkJob or dept.id,
+                    x            = xOffset + (i - 1) * 250,
+                    y            = 150,
                 })
             end
             for i, perm in ipairs(Config.DefaultNodes.permissions) do
@@ -2005,6 +2006,11 @@ function PLTLibServer.RegisterCoreCallbacks()
         local nonce = math.random(100000, 999999)
         sessionStore.sessions[src] = { nonce = nonce, verified = false, lastSeen = 0 }
         TriggerClientEvent(SESSION_CHALLENGE_CLIENT, src, nonce)
+
+        -- Reconcile membership with the player's CURRENT framework job
+        -- first (creates the record for department jobs, purges it for
+        -- civilian jobs), then sync the corrected data to the client.
+        PLTLibServer.SyncPlayerMemberData(src)
 
         local player = Framework.GetPlayer(src)
         if player and MemberData and MemberData[player.citizenid] then
